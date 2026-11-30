@@ -1,484 +1,741 @@
 <!doctype html>
 <html lang="zh-Hant">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>夜光同行 Lighthouse｜夜間陪伴與市民互助</title>
-  <meta name="description" content="在同一趟夜行中接受陪伴、留意周遭，並分享台北市與新北市的夜路經驗。">
-  <link rel="stylesheet" href="./styles.css">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <style>
-    body {
-      margin: 0;
-      background: #0c1721;
-      color: #f2f6f8;
-      font: 1rem/1.6 system-ui, sans-serif;
-    }
-
-    #top a { color: #a8f0d6; }
-
-    #top .header-inner,
-    #top main {
-      width: min(92%, 65rem);
-      margin-inline: auto;
-    }
-
-    #top .header-inner,
-    #top .site-nav {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: .75rem 1.5rem;
-    }
-
-    #top .header-inner { padding-block: 1rem; }
-    #top section { scroll-margin-top: 6rem; }
-    #top .lighthouse-panel {
-      margin-block: 1.5rem;
-      padding: clamp(1rem, 4vw, 2rem);
-      background: #14232f;
-      border: 1px solid #44606e;
-      border-radius: 1rem;
-    }
-
-    #top .lighthouse-panel form,
-    #top .lighthouse-panel label {
-      display: grid;
-      gap: .4rem;
-    }
-
-    #top .lighthouse-panel form {
-      gap: 1rem;
-      margin-block: 1rem;
-    }
-
-    #top .lighthouse-panel [hidden] { display: none; }
-
-    #top .lighthouse-panel .inline-check {
-      display: flex;
-      align-items: center;
-    }
-
-    #top .lighthouse-panel input:not([type="checkbox"]),
-    #top .lighthouse-panel select,
-    #top .lighthouse-panel textarea,
-    #top .lighthouse-panel button {
-      box-sizing: border-box;
-      max-width: 100%;
-      min-height: 2.75rem;
-      padding: .5rem .75rem;
-      border: 1px solid #728a97;
-      border-radius: .45rem;
-      font: inherit;
-    }
-
-    #top .lighthouse-panel input:not([type="checkbox"]),
-    #top .lighthouse-panel select,
-    #top .lighthouse-panel textarea {
-      width: 100%;
-    }
-
-    #top .lighthouse-panel button {
-      width: fit-content;
-      background: #a8f0d6;
-      color: #12262a;
-      cursor: pointer;
-    }
-
-    #top .lighthouse-panel button:disabled { opacity: .65; }
-
-    #night-map-canvas {
-      height: clamp(17rem, 55vw, 25rem);
-      margin-block: 1rem;
-      border-radius: .65rem;
-    }
-
-    #night-map-canvas a { color: #00578f; }
-    #night-reports li { margin-block: 1rem; overflow-wrap: anywhere; }
-    #night-reports p { white-space: pre-wrap; }
-  </style>
-  <link rel="stylesheet" href="./styles.css">
-</head>
-<body id="top">
-  <div class="ambient-glow" aria-hidden="true"></div>
-  <header class="site-header">
-    <div class="container header-inner">
-      <a href="#top" class="brand">
-        <span class="brand-beacon" aria-hidden="true"></span>
-        <span class="brand-text">
-          <strong>夜光同行</strong>
-          <small>Lighthouse</small>
-        </span>
-      </a>
-      <nav class="site-nav" id="siteNav" aria-label="提案章節導覽">
-        <a href="#story">夜間情境</a>
-        <a href="#audience">受眾與行為</a>
-        <a href="#feature-01">我的夜行</a>
-        <a href="#night-map">雙北夜行地圖</a>
-      </nav>
-    </div>
-  </header>
-
-  <main>
-    <section id="story">
-      <h1>用集體的腳步，點亮城市的夜行權</h1>
-      <p>下班、下課或搭完末班車後的那一段路，讓夜光同行陪你走。</p>
-    </section>
-
-    <section id="audience">
-      <h2>每個人都可以是夜行者</h2>
-      <p>同一趟路上，你可以接受陪伴，也可以選擇留意周遭，需要時再發出求助。</p>
-    </section>
-
-    <section class="lighthouse-panel" id="feature-01" aria-labelledby="walk-title">
-      <h2 id="walk-title">我的夜行</h2>
-      <p>此區為操作演練，陪伴與附近互助尚未連線。</p>
-
-      <button type="button" id="walk-toggle" aria-pressed="false">開始夜行</button>
-      <p id="walk-feedback" role="status">尚未開始夜行</p>
-
-      <label class="inline-check">
-        <input type="checkbox" id="walk-watch">
-        留意周遭
-      </label>
-      <p id="watch-feedback" role="status">附近互助已關閉</p>
-
-      <button type="button" id="help-open" aria-expanded="false"
-        aria-controls="help-form">我需要幫忙</button>
-      <form id="help-form" hidden>
-        <p>演練求助只會顯示在這個頁面。</p>
-        <label>
-          需要什麼協助？
-          <textarea name="message" rows="3" maxlength="300" required></textarea>
-        </label>
-        <button type="submit">送出演練求助</button>
-      </form>
-      <p id="help-feedback" role="status"></p>
-      <button type="button" id="help-withdraw" hidden>撤回演練求助</button>
-    </section>
-
-    <section class="lighthouse-panel" id="night-map" aria-labelledby="map-title">
-      <h2 id="map-title">把個人的夜路經驗留給城市</h2>
-      <p>分享台北市或新北市的夜路經驗。你可以點選地圖加上圖釘，也可以只輸入路段或地標。下方回報儲存在你的瀏覽器。</p>
-
-      <label>
-        顯示地區
-        <select id="report-city-filter">
-          <option value="">台北市與新北市</option>
-          <option>台北市</option>
-          <option>新北市</option>
-        </select>
-      </label>
-
-      <div id="night-map-canvas" role="region" aria-label="雙北夜行地圖"></div>
-      <p id="map-feedback" role="status"></p>
-
-      <form id="report-form">
-        <label>
-          城市
-          <select name="city" required>
-            <option value="">請選擇城市</option>
-            <option>台北市</option>
-            <option>新北市</option>
-          </select>
-        </label>
-
-        <label>
-          地點
-          <input name="place" placeholder="例如：中山站 4 號出口附近" maxlength="100" required>
-        </label>
-
-        <p id="report-point" role="status">可以只填地點文字，也可以在地圖加上圖釘。</p>
-        <button type="button" id="clear-report-point" hidden>清除圖釘</button>
-
-        <label>
-          回報類型
-          <select name="category" required>
-            <option value="">請選擇類型</option>
-            <option>環境待改善</option>
-            <option>正向經驗</option>
-            <option>正式合作店家</option>
-            <option>其他</option>
-          </select>
-        </label>
-
-        <label>
-          處理進度（選填）
-          <select name="progress">
-            <option value="">未填寫</option>
-            <option>待處理</option>
-            <option>已轉介</option>
-            <option>已改善</option>
-          </select>
-        </label>
-
-        <label>
-          回報內容
-          <textarea name="description" rows="4" maxlength="500" required></textarea>
-        </label>
-        <button type="submit">新增回報</button>
-      </form>
-
-      <p id="report-feedback" role="status"></p>
-      <h3>我的回報</h3>
-      <p id="report-empty"></p>
-      <ul id="night-reports"></ul>
-    </section>
-  </main>
-
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script>
-    (() => {
-      const byId = id => document.getElementById(id)
-
-      const walkToggle = byId('walk-toggle')
-      const watchToggle = byId('walk-watch')
-      const helpOpen = byId('help-open')
-      const helpForm = byId('help-form')
-      const helpMessage = helpForm.elements.namedItem('message')
-      const helpFeedback = byId('help-feedback')
-      const helpWithdraw = byId('help-withdraw')
-      let walking = false
-      let helpActive = false
-
-      function updateWatch() {
-        watchToggle.disabled = helpActive
-        byId('watch-feedback').textContent = helpActive
-          ? '求助演練進行中，附近互助暫停'
-          : watchToggle.checked
-            ? '已開啟留意周遭（演練）'
-            : '附近互助已關閉'
-      }
-
-      function showHelpForm(show) {
-        helpForm.hidden = !show
-        helpOpen.setAttribute('aria-expanded', String(show))
-        if (show) helpMessage.focus()
-      }
-
-      walkToggle.addEventListener('click', () => {
-        walking = !walking
-        walkToggle.setAttribute('aria-pressed', String(walking))
-        walkToggle.textContent = walking ? '結束夜行' : '開始夜行'
-        byId('walk-feedback').textContent = walking
-          ? '夜行中 · 陪伴配對演練'
-          : '夜行已結束'
-      })
-
-      watchToggle.addEventListener('change', updateWatch)
-      helpOpen.addEventListener('click', () => showHelpForm(helpForm.hidden))
-      helpMessage.addEventListener('input', () => helpMessage.setCustomValidity(''))
-
-      helpForm.addEventListener('submit', event => {
-        event.preventDefault()
-        if (!helpMessage.value.trim()) {
-          helpMessage.setCustomValidity('請輸入需要的協助。')
-          helpMessage.reportValidity()
-          return
-        }
-
-        helpActive = true
-        helpForm.reset()
-        showHelpForm(false)
-        helpOpen.disabled = true
-        helpWithdraw.hidden = false
-        helpWithdraw.focus()
-        helpFeedback.textContent = '已登記演練求助。'
-        updateWatch()
-      })
-
-      helpWithdraw.addEventListener('click', () => {
-        helpActive = false
-        helpWithdraw.hidden = true
-        helpOpen.disabled = false
-        helpOpen.focus()
-        helpFeedback.textContent = '演練求助已撤回。'
-        updateWatch()
-      })
-
-      const storageKey = 'lighthouse-night-reports-v1'
-      const reportForm = byId('report-form')
-      const cityFilter = byId('report-city-filter')
-      const reportFeedback = byId('report-feedback')
-      const reportList = byId('night-reports')
-      const pointFeedback = byId('report-point')
-      const clearPointButton = byId('clear-report-point')
-      const placeField = reportForm.elements.namedItem('place')
-      const descriptionField = reportForm.elements.namedItem('description')
-
-      const views = {
-        '': [[24.65, 121.25], [25.32, 122.02]],
-        '台北市': [[24.95, 121.45], [25.22, 121.67]],
-        '新北市': [[24.65, 121.25], [25.32, 122.02]]
-      }
-
-      let reports = []
-      let storageReadable = true
-      let map
-      let reportMarkers
-      let draftMarker
-      let draftPoint = null
-
-      try {
-        const saved = JSON.parse(localStorage.getItem(storageKey) || '[]')
-        if (!Array.isArray(saved)) throw new Error('Invalid reports')
-        reports = saved
-      } catch {
-        storageReadable = false
-        reportFeedback.textContent = '無法讀取本機回報。請確認瀏覽器允許此頁使用儲存空間。'
-      }
-
-      function saveReports(nextReports) {
-        if (!storageReadable) {
-          reportFeedback.textContent = '無法存取本機回報，這次變更未儲存。'
-          return false
-        }
-
-        try {
-          localStorage.setItem(storageKey, JSON.stringify(nextReports))
-          reports = nextReports
-          return true
-        } catch {
-          reportFeedback.textContent = '目前無法儲存變更，請確認瀏覽器的儲存設定後重試。'
-          return false
-        }
-      }
-
-      function clearPoint() {
-        if (draftMarker) draftMarker.remove()
-        draftMarker = null
-        draftPoint = null
-        clearPointButton.hidden = true
-        pointFeedback.textContent = '可以只填地點文字，也可以在地圖加上圖釘。'
-      }
-
-      clearPointButton.addEventListener('click', () => {
-        clearPoint()
-        placeField.focus()
-      })
-
-      if (window.L) {
-        map = L.map('night-map-canvas').fitBounds(views[''])
-        const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-          maxZoom: 19,
-          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-        }).addTo(map)
-
-        const mapFeedback = byId('map-feedback')
-        tiles.on('tileerror', () => {
-          mapFeedback.textContent = '部分底圖無法載入，你仍可用文字新增回報。'
-        })
-
-        reportMarkers = L.layerGroup().addTo(map)
-        map.on('click', ({ latlng }) => {
-          if (draftMarker) draftMarker.remove()
-          draftPoint = [latlng.lat, latlng.lng]
-          draftMarker = L.circleMarker(draftPoint, {
-            radius: 8,
-            color: '#f5af43',
-            weight: 3,
-            fillOpacity: .65,
-            interactive: false
-          }).addTo(map)
-          clearPointButton.hidden = false
-          pointFeedback.textContent = '已選擇圖釘。請確認表單中的城市與地點。'
-        })
-      } else {
-        byId('night-map-canvas').hidden = true
-        byId('map-feedback').textContent = '地圖暫時無法載入，你仍可用文字新增回報。'
-      }
-
-      function renderReports() {
-        const city = cityFilter.value
-        const visibleReports = reports.filter(report => !city || report.city === city)
-
-        reportList.replaceChildren()
-        reportMarkers?.clearLayers()
-        byId('report-empty').textContent = visibleReports.length
-          ? ''
-          : '這個範圍目前沒有回報。'
-
-        for (const report of visibleReports) {
-          const item = document.createElement('li')
-          const title = document.createElement('strong')
-          const details = document.createElement('p')
-          const description = document.createElement('p')
-          const remove = document.createElement('button')
-
-          title.textContent = `${report.city} · ${report.place}`
-          details.textContent = [report.category, report.progress].filter(Boolean).join(' · ')
-          description.textContent = report.description
-          remove.type = 'button'
-          remove.textContent = '刪除回報'
-          remove.setAttribute('aria-label', `刪除 ${report.place} 的回報`)
-
-          remove.addEventListener('click', () => {
-            if (!window.confirm(`要刪除「${report.place}」的回報嗎？`)) return
-            const remaining = reports.filter(entry => entry.id !== report.id)
-            if (!saveReports(remaining)) return
-            renderReports()
-            cityFilter.focus()
-            reportFeedback.textContent = '已刪除回報。'
-          })
-
-          item.append(title, details, description, remove)
-          reportList.append(item)
-
-          if (reportMarkers && report.point) {
-            const popup = document.createElement('div')
-            popup.textContent = `${report.place} · ${report.category}`
-            L.marker(report.point).bindPopup(popup).addTo(reportMarkers)
-          }
-        }
-      }
-
-      cityFilter.addEventListener('change', () => {
-        map?.fitBounds(views[cityFilter.value])
-        renderReports()
-      })
-
-      for (const field of [placeField, descriptionField]) {
-        field.addEventListener('input', () => field.setCustomValidity(''))
-      }
-
-      reportForm.addEventListener('submit', event => {
-        event.preventDefault()
-
-        for (const field of [placeField, descriptionField]) {
-          if (!field.value.trim()) {
-            field.setCustomValidity('請填寫內容。')
-            field.reportValidity()
-            return
-          }
-        }
-
-        const values = new FormData(reportForm)
-        const report = {
-          id: crypto.randomUUID(),
-          city: values.get('city'),
-          place: placeField.value.trim(),
-          category: values.get('category'),
-          progress: values.get('progress'),
-          description: descriptionField.value.trim(),
-          point: draftPoint
-        }
-
-        if (!saveReports([report, ...reports])) return
-
-        if (cityFilter.value && cityFilter.value !== report.city) {
-          cityFilter.value = report.city
-          map?.fitBounds(views[report.city])
-        }
-
-        clearPoint()
-        reportForm.reset()
-        renderReports()
-        reportFeedback.textContent = '已新增回報，儲存在此瀏覽器。'
-      })
-
-      updateWatch()
-      renderReports()
-    })()
-  </script>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>夜光同行 Lighthouse｜夜間陪伴與市民互助網站提案</title>
+    <meta
+      name="description"
+      content="Light the way for one another. 用集體的腳步，點亮城市的夜行權。以匿名陪伴作為參與入口，結合附近互助、即時求助與城市夜行友善地圖。"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@500;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="ambient-glow" aria-hidden="true"></div>
+
+    <header class="site-header">
+      <div class="container header-inner">
+        <a href="#top" class="brand">
+          <span class="brand-beacon" aria-hidden="true"></span>
+          <span class="brand-text">
+            <strong>夜光同行</strong>
+            <small>Lighthouse</small>
+          </span>
+        </a>
+
+        <button
+          class="nav-toggle"
+          id="navToggle"
+          type="button"
+          aria-expanded="false"
+          aria-controls="siteNav"
+          aria-label="切換導覽選單"
+        >
+          <span></span>
+          <span></span>
+        </button>
+
+        <nav class="site-nav" id="siteNav" aria-label="提案章節導覽">
+          <a href="#story">夜間情境</a>
+          <a href="#audience">受眾與行為</a>
+          <a href="#feature-01">01 夜行陪伴</a>
+          <a href="#feature-02">02 附近互助</a>
+          <a href="#feature-03">03 即時求助</a>
+          <a href="#unified-flow">三合一整合</a>
+          <a href="#map-section">友善地圖</a>
+          <a href="#metrics">成效評估</a>
+          <a href="#pilot">初期試辦</a>
+        </nav>
+      </div>
+      <div class="reading-progress" id="readingProgress" aria-hidden="true"></div>
+    </header>
+
+    <main id="top">
+      <!-- Hero -->
+      <section class="hero">
+        <div class="container hero-grid">
+          <div class="hero-copy">
+            <div class="eyebrow">
+              <span class="pulse-dot" aria-hidden="true"></span>
+              <span>夜間陪伴與市民互助網站提案</span>
+            </div>
+            <h1>
+              夜光同行 <span class="en-title">Lighthouse</span>
+            </h1>
+            <p class="hero-tagline">Light the way for one another</p>
+            <p class="hero-lead">用集體的腳步，點亮城市的夜行權。</p>
+            <p class="hero-summary">
+              網站以匿名陪伴作為參與入口，透過附近互助、即時求助與抵達後的路段回報，讓市民在自己的日常行程中，就有機會照應他人，也能共同指出城市裡哪些地方需要改善。
+            </p>
+            <div class="hero-actions">
+              <a href="#feature-01" class="btn btn-primary">體驗互動原型</a>
+              <a href="#story" class="btn btn-ghost">從夜間情境開始閱讀</a>
+            </div>
+          </div>
+
+          <aside class="hero-visual" aria-label="夜光同行理念摘要">
+            <div class="beacon-card">
+              <div class="beacon-ring ring-1" aria-hidden="true"></div>
+              <div class="beacon-ring ring-2" aria-hidden="true"></div>
+              <div class="beacon-core" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <path d="M12 2v3M4.93 4.93l2.12 2.12M19.07 4.93l-2.12 2.12M12 8a4 4 0 0 0-4 4v8h8v-8a4 4 0 0 0-4-4Z" />
+                  <path d="M6 20h12" />
+                </svg>
+              </div>
+              <p class="beacon-stat">
+                目前有 <strong id="heroLiveCount">18</strong> 個人，也正在夜晚的路上。
+              </p>
+              <ul class="beacon-pillars">
+                <li>
+                  <span class="pillar-num">01</span>
+                  <div>
+                    <strong>匿名夜行陪伴</strong>
+                    <small>不用定位、不必一直滑手機聊天</small>
+                  </div>
+                </li>
+                <li>
+                  <span class="pillar-num">02</span>
+                  <div>
+                    <strong>附近互助意識</strong>
+                    <small>區域提示、把注意力還給周遭</small>
+                  </div>
+                </li>
+                <li>
+                  <span class="pillar-num">03</span>
+                  <div>
+                    <strong>即時求助與轉介</strong>
+                    <small>三階段狀態追蹤、路段經驗留給城市</small>
+                  </div>
+                </li>
+              </ul>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- Story / Prologue -->
+      <section class="section" id="story">
+        <div class="container">
+          <div class="section-header">
+            <span class="section-kicker">Prologue · 22:30 的日常片段</span>
+            <h2>兩個平行發生的夜晚時刻</h2>
+          </div>
+
+          <div class="story-grid">
+            <article class="story-card">
+              <div class="story-meta">
+                <span class="tag tag-amber">情境 A｜捷運站出來後</span>
+                <span class="mono">22:30 · 步行 8 分鐘</span>
+              </div>
+              <p>
+                晚上十點半，你從捷運站出來，走回家大約還要八分鐘。前半段路上還有幾間店亮著燈，轉過最後兩個路口，就安靜多了。
+              </p>
+              <p>
+                今晚一路上都很平常，你也沒有特別想找朋友聊天，只是走到這一段時，會希望有人陪一下。於是你打開「夜光同行」，和另一位也在走夜路的人打聲招呼。看到對方回了一句「我也在路上」，你便把手機收起來，繼續走剩下的路。
+              </p>
+            </article>
+
+            <article class="story-card">
+              <div class="story-meta">
+                <span class="tag tag-sage">情境 B｜站外公車站牌旁</span>
+                <span class="mono">22:30 · 候車幾分鐘</span>
+              </div>
+              <p>
+                同一時間，站外也有人正在等公車。離下一班車還有幾分鐘，他原本低頭滑著手機，看到「我願意留意附近」的選項，便開啟本站周邊的互助通知，把手機收進口袋，抬頭看看周遭。
+              </p>
+              <p>
+                此刻站牌旁的人都只是各自等車。對他來說，參與夜間互助可以從這麼小的動作開始；如果稍後身邊有人需要幫忙，他也比較有機會注意到，開口問一句「需要我幫忙嗎？」
+              </p>
+            </article>
+          </div>
+
+          <div class="callout-banner">
+            <p>
+              「夜光同行」希望讓陪伴與互助自然地發生在夜間的日常行程裡。走夜路時，你可以和另一位夜歸者在線上互道一聲問候；等車或步行時，你也可以成為願意多留意身邊狀況的人。本提案所關注的<strong>「夜行權」</strong>，是每個人都能自在使用夜間公共空間。
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 1: Target Audience & Behavior -->
+      <section class="section section-alt" id="audience">
+        <div class="container">
+          <div class="section-header">
+            <span class="section-kicker">一、目標受眾與希望改變的行為</span>
+            <h2>主角是夜間公共空間中的「旁觀者」</h2>
+          </div>
+
+          <div class="two-col-layout">
+            <div class="prose-card">
+              <h3>隨情境流動的角色</h3>
+              <p>
+                本提案的主要受眾是夜間公共空間中的旁觀者，包括在街上步行、等車或剛離開車站的市民。同一個人的角色會隨情境改變：
+              </p>
+              <ul class="bullet-list">
+                <li>今天走在比較陌生的路上，他可能希望有人陪伴；</li>
+                <li>明天在熟悉的車站等車，他也可能是最方便替別人求助的人。</li>
+              </ul>
+            </div>
+
+            <div class="prose-card highlight-border">
+              <h3>把「公共注意意識」落在一個具體行為</h3>
+              <p>
+                夜間步行或候車時，願意暫時把注意力從手機移回周遭；若察覺有人可能需要協助，或收到明確的求助訊息，就在能力所及的範圍內做出一次回應。
+              </p>
+              <blockquote class="inline-quote">
+                這個回應可以很小，例如問一句「需要我幫你找站務人員嗎？」並尊重對方的意願。即使身邊的人沒有打開網站，也可能因為這一次留意而獲得協助。
+              </blockquote>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 2.1: Feature 01 -->
+      <section class="section" id="feature-01">
+        <div class="container">
+          <div class="section-header">
+            <span class="section-kicker">二、網站的三項核心功能 · 01</span>
+            <h2>夜行陪伴：和此刻也在路上的人，一起走一段</h2>
+            <p class="section-desc">
+              不開定位、不填目的地、不用一路聊天，只保留「此刻有人在，而且先到的人會回來道聲再見」的安心感。
+            </p>
+          </div>
+
+          <div class="feature-split">
+            <div class="feature-steps">
+              <div class="step-card" data-step="1">
+                <div class="step-badge">①</div>
+                <div>
+                  <h3>開始同行</h3>
+                  <p>
+                    畫面中央顯示「目前有 X 個人，也正在夜晚的路上。」，先產生共鳴。點選「找一位現在也在走夜路的人，互相打聲招呼」下方的
+                    <code>[開始匿名同行]</code>，系統只依據「兩人同時在線」配對，台北與新北也能成為這一段路的同伴，不需定位或目的地。
+                  </p>
+                </div>
+              </div>
+
+              <div class="step-card" data-step="2">
+                <div class="step-badge">②</div>
+                <div>
+                  <h3>收到對方的第一句話</h3>
+                  <p>
+                    配對成功後出現同行卡「已配對一位夜歸者」，按下
+                    <code>[我也在路上，跟你打聲招呼]</code>，對方會收到並出現
+                    <code>[收到，陪你走一段]</code>。等對方真的按下按鈕你才看得到回覆，清楚分辨「系統配對」與「真人回應」。
+                  </p>
+                </div>
+              </div>
+
+              <div class="step-card" data-step="3">
+                <div class="step-badge">③</div>
+                <div>
+                  <h3>把手機收起來，各自走自己的路</h3>
+                  <p>
+                    交換兩句問候後，下方提示「可以收起手機，抵達時再回來按『我到了』」。不必定時按鍵或盯著畫面，彼此也看不到位置、路線或行走進度。
+                  </p>
+                </div>
+              </div>
+
+              <div class="step-card" data-step="4">
+                <div class="step-badge">④</div>
+                <div>
+                  <h3>先抵達的人，留一句話就能離開</h3>
+                  <p>
+                    先到家的人可按
+                    <code>[我到了，結束同行]</code>，對方下次查看卡片時會看到「對方已抵達，留給你一句話：祝你剩下這段路順利」。途中想退出也可點
+                    <code>[提前離開]</code>；自己抵達後，仍可為下一位夜歸者留祝福或回報路段。
+                  </p>
+                </div>
+              </div>
+
+              <div class="step-card" data-step="5">
+                <div class="step-badge">⑤</div>
+                <div>
+                  <h3>如果當下沒有其他夜歸者呢？</h3>
+                  <p>
+                    畫面直接顯示「目前沒有其他夜歸者可配對」。若有先前抵達者留下的祝福，會用另一張卡片呈現：「一位先前已抵達的夜歸者留給你：我剛走完今天的夜路，也祝你一路順利」。
+                  </p>
+                </div>
+              </div>
+
+              <div class="step-card" data-step="6">
+                <div class="step-badge">⑥</div>
+                <div>
+                  <h3>「線上陪伴者」功能</h3>
+                  <p>
+                    已在家休息的市民若有空檔，可點選
+                    <code>[我可以在線上陪伴]</code>。夜歸者卡片會標示「線上陪伴者」，無須排班也不用全程聊天；臨時要離開可點「我先下線了，祝你接下來一路順利」。
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Live Interactive App 01 -->
+            <div class="prototype-sticky">
+              <div class="phone-mockup">
+                <div class="phone-notch">
+                  <span class="mono" id="clock01">22:32</span>
+                  <span class="phone-mode-label" id="sessionBadge01">即時連線中</span>
+                </div>
+
+                <div class="phone-screen" id="companionScreen">
+                  <!-- Populated by app.js -->
+                </div>
+              </div>
+              <p class="prototype-hint">
+                真實雙人即時配對：開兩個瀏覽器分頁，一個按「開始匿名同行」，另一個按同行或「線上陪伴」即可互傳問候。
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 2.2: Feature 02 -->
+      <section class="section section-alt" id="feature-02">
+        <div class="container">
+          <div class="section-header">
+            <span class="section-kicker">二、網站的三項核心功能 · 02</span>
+            <h2>附近互助：知道這一帶有人願意留意周遭</h2>
+            <p class="section-desc">
+              以區域取代個人定位。最重要的時刻不是盯著螢幕，而是按下按鈕後抬頭看看身邊。
+            </p>
+          </div>
+
+          <div class="feature-split reverse-on-desktop">
+            <!-- Live Interactive App 02 -->
+            <div class="prototype-sticky">
+              <div class="phone-mockup">
+                <div class="phone-notch">
+                  <span class="mono" id="clock02">22:34</span>
+                  <span class="phone-mode-label">附近互助 · 即時版</span>
+                </div>
+
+                <div class="phone-screen" id="nearbyScreen">
+                  <!-- Populated by app.js -->
+                </div>
+              </div>
+              <p class="prototype-hint">
+                可自行輸入地點或決定是否開啟裝置定位；區域達 2 人以上才顯示互助提示，確保單人時不暴露行蹤。
+              </p>
+            </div>
+
+            <div class="feature-notes">
+              <article class="prose-card">
+                <h3>進入站區或候車區即可開啟</h3>
+                <p>
+                  使用者在進入車站、街區或候車區時，可選擇「我願意留意附近」，並指定自己目前所在的大致區域（例如「本站周邊」），離開時即可關閉，或讓狀態在短時間後自動結束。
+                </p>
+              </article>
+
+              <article class="prose-card">
+                <h3>不揭露個人的隱私保護設計</h3>
+                <p>
+                  當區域內有足夠的參與者時，網站才顯示「這一帶有市民開啟夜行互助」。畫面採<strong>區域提示</strong>，省略個人頭像、即時位置與移動軌跡；人數過少時，也不顯示可辨識個人的參與狀態。
+                </p>
+              </article>
+
+              <article class="prose-card highlight-border">
+                <h3>按下之後，就把手機放回口袋</h3>
+                <p>
+                  網站會依情境給出簡短提示，例如：「等車的這段時間，抬頭看看周遭。如果有人開口求助，可以先問他需要什麼協助。」使用者讀完就能收起手機，無須一直盯著地圖，也不必等到通知出現才開始留意身邊的人。
+                </p>
+              </article>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 2.3: Feature 03 -->
+      <section class="section" id="feature-03">
+        <div class="container">
+          <div class="section-header">
+            <span class="section-kicker">二、網站的三項核心功能 · 03</span>
+            <h2>即時求助與回應：讓附近的人知道可以怎麼幫</h2>
+            <p class="section-desc">
+              即使尚未配對也能使用。將求助拆分為具體可行的現場轉達，並以三種明確狀態回報進度。
+            </p>
+          </div>
+
+          <div class="feature-split">
+            <div class="feature-notes">
+              <article class="prose-card">
+                <h3>自選需求與願意揭露的地標</h3>
+                <p>
+                  當夜歸者感到不安、遇到持續騷擾，或希望有人協助聯絡現場人員時，可從首頁或陪伴畫面點選「我需要協助」。先選擇具體需求（如「請幫我通知站務人員」「我想找附近的店員協助」），再自行選擇願意揭露的公共地標（如某個車站出口）。送出前會明確預覽將分享給附近互助者的資訊。
+                </p>
+              </article>
+
+              <article class="prose-card">
+                <h3>三種清楚區分的進度狀態</h3>
+                <div class="status-legend">
+                  <div class="legend-item">
+                    <span class="status-pill pill-received">1. 有人收到</span>
+                    <p>附近開啟互助通知的市民已收到推播。</p>
+                  </div>
+                  <div class="legend-item">
+                    <span class="status-pill pill-willing">2. 有人願意幫忙</span>
+                    <p>市民按下「我可以幫忙聯絡」，準備前往現場人員處。</p>
+                  </div>
+                  <div class="legend-item">
+                    <span class="status-pill pill-acted">3. 已經採取行動</span>
+                    <p>市民實際告知現場人員後，回報「已通知站務人員」。</p>
+                  </div>
+                </div>
+                <p class="muted-note">
+                  若暫時無人回應，畫面會直接告知，並保留聯絡緊急服務或尋求現場人員協助的入口。
+                </p>
+              </article>
+
+              <article class="prose-card highlight-border">
+                <h3>安全邊界與責任切分</h3>
+                <p>
+                  可選的協助以<strong>聯絡現場人員、轉達需求</strong>等具體行動為主，避免引導陌生人追蹤求助者或與他人對峙。遠端配對的同行者也不會因為陪過這段路，就自動承擔現場處理的責任。
+                </p>
+              </article>
+            </div>
+
+            <!-- Live Interactive App 03 -->
+            <div class="prototype-sticky">
+              <div class="phone-mockup">
+                <div class="phone-notch">
+                  <span class="mono" id="clock03">22:38</span>
+                  <span class="phone-mode-label">即時求助 · 雙人連動</span>
+                </div>
+
+                <div class="phone-screen" id="helpScreen">
+                  <!-- Populated by app.js -->
+                </div>
+              </div>
+              <p class="prototype-hint">
+                分頁 A 在「02 附近互助」開啟留意後，分頁 B 在此送出求助，雙方畫面會即時連動三階段進度。
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 2.4: Unified Three-in-One Architecture & Flow -->
+      <section class="section section-alt" id="unified-flow">
+        <div class="container">
+          <div class="section-header">
+            <span class="section-kicker">整合介面與流程設計 · One Screen, Three Layers</span>
+            <h2>為什麼三個功能應該合在同一個畫面？</h2>
+            <p class="section-desc">
+              走在夜路上的人，同時可以是「需要陪伴的夜行者」、「經過車站時願意留意的旁觀者」，以及「突發狀況時按下求助的人」。把三個功能拆成三個分頁，反而會增加切換負擔與迷路風險。
+            </p>
+          </div>
+
+          <div class="feature-split">
+            <div class="feature-notes">
+              <article class="prose-card highlight-border">
+                <h3>畫面結構：一個主畫面 × 三層可疊加狀態</h3>
+                <ul class="bullet-list">
+                  <li>
+                    <strong>頂部環境列（Ambient Bar）：</strong>常駐在線人數與<strong>「留意附近」折疊開關</strong>。開一次、輸入地點或決定是否開啟模糊定位後就能收合，不搶走主視覺。
+                  </li>
+                  <li>
+                    <strong>中央主舞台（Primary Card）：</strong>專注呈現<strong>夜行陪伴同行卡</strong>（打完招呼即提示收起手機）。只有當你開啟留意附近、且附近剛好有人求助時，才會在上方浮現求助通知卡。
+                  </li>
+                  <li>
+                    <strong>底部安全錨點（Persistent SOS Dock）：</strong>永遠固定在拇指可及處的<strong>「我需要協助」</strong>按鈕，點擊展開底部抽屜（Bottom Sheet），不必離開原本頁面、也不必先配對即可求助。
+                  </li>
+                </ul>
+              </article>
+
+              <article class="prose-card">
+                <h3>整合後的 4 種夜間使用路徑</h3>
+                <ul class="bullet-list">
+                  <li>
+                    <strong>路徑 A｜純夜行者：</strong>開站 → 點「開始匿名同行」→ 打招呼 → 收起手機 → 到家按「我到了」。
+                  </li>
+                  <li>
+                    <strong>路徑 B｜夜行者 × 同時留意周遭：</strong>配對同行的同時打開頂部「留意附近（例如捷運站周邊）」；經過站區若收到求助再決定是否協助聯絡現場人員。
+                  </li>
+                  <li>
+                    <strong>路徑 C｜純旁觀者（等車／在站內）：</strong>不用配對同行，只打開頂部「留意附近」，讀完抬頭提示就把手機放回口袋。
+                  </li>
+                  <li>
+                    <strong>路徑 D｜任一時刻突發求助：</strong>不管有無配對，直接點底部常駐「我需要協助」拉起抽屜，選擇需求與地標（或定位）送出，即時追蹤三階段進度。
+                  </li>
+                </ul>
+              </article>
+
+              <article class="prose-card">
+                <h3>關鍵安全邊界：居家「線上陪伴者」自動鎖定現場留意</h3>
+                <p>
+                  當使用者在中央主舞台選擇<strong>「我可以在線上陪伴」</strong>（代表人已在家中休息）時，系統會自動關閉並鎖定頂部的「留意附近」開關，避免遠端市民誤收現場求助通知，造成「顯示有人收到、實際卻沒有人在附近」的假安全感。
+                </p>
+              </article>
+            </div>
+
+            <!-- Unified Three-in-One Live Phone -->
+            <div class="prototype-sticky">
+              <div class="phone-mockup unified-phone">
+                <div class="phone-notch">
+                  <span class="mono" id="clockUnified">22:40</span>
+                  <span class="phone-mode-label" id="sessionBadgeUnified">整合主畫面</span>
+                </div>
+
+                <div class="phone-screen unified-screen" id="unifiedScreen">
+                  <!-- Populated by app.js -->
+                </div>
+              </div>
+              <p class="prototype-hint">
+                這就是合而為一的正式介面：可同時開啟陪伴＋頂部留意附近＋隨時點擊底部「我需要協助」。
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 3: Arrival & City Map -->
+      <section class="section" id="map-section">
+        <div class="container">
+          <div class="section-header">
+            <span class="section-kicker">三、抵達之後</span>
+            <h2>把個人的夜路經驗留給城市</h2>
+            <p class="section-desc">
+              「今晚這段路好走嗎？有沒有一個地方，你希望下一個經過的人知道？」<br/>
+              地圖涵蓋台北市與新北市，點擊節點查看詳情，或在右側自行輸入新回報。
+            </p>
+          </div>
+
+          <div class="map-layout map-layout-wide">
+            <div class="map-panel">
+              <div class="map-toolbar">
+                <div>
+                  <h3>台北／新北城市夜行友善地圖</h3>
+                  <p>公開彙整環境觀察 · 個人求助地點與同行紀錄不公開</p>
+                </div>
+                <div class="map-filters" id="mapFilters">
+                  <button class="filter-chip active" data-filter="all">全部</button>
+                  <button class="filter-chip" data-filter="issue">待改善</button>
+                  <button class="filter-chip" data-filter="positive">友善經驗</button>
+                  <button class="filter-chip" data-filter="partner">合作店家</button>
+                  <button class="filter-chip" data-filter="resolved">已轉介／改善</button>
+                </div>
+              </div>
+
+              <div class="map-canvas" id="cityMapCanvas">
+                <!-- Taipei/New Taipei SVG rendered in app.js -->
+              </div>
+
+              <div class="map-legend">
+                <span><i class="dot dot-issue"></i> 環境待改善</span>
+                <span><i class="dot dot-positive"></i> 正向友善經驗</span>
+                <span><i class="dot dot-partner"></i> 正式合作店家</span>
+                <span><i class="dot dot-resolved"></i> 已轉介／已改善</span>
+              </div>
+            </div>
+
+            <aside class="map-detail-panel">
+              <div class="prose-card" id="mapDetailCard">
+                <p style="color:var(--text-muted);font-size:0.9rem;">點擊地圖上的標記查看詳情</p>
+              </div>
+
+              <form class="prose-card report-form" id="quickReportForm">
+                <h4>回報今晚走過的路段</h4>
+                <p class="form-hint">只需輸入路段位置，無須上傳整段行程。</p>
+
+                <label>
+                  <span>路段或地點（自行輸入）</span>
+                  <input
+                    type="text"
+                    id="reportLocationInput"
+                    placeholder="例如：捷運古亭站 2 號出口北側轉角"
+                    maxlength="60"
+                    required
+                  />
+                </label>
+
+                <label>
+                  <span>行政區（選填）</span>
+                  <select id="reportDistrictInput">
+                    <option value="">── 台北市 ──</option>
+                    <optgroup label="台北市">
+                      <option>中正區</option>
+                      <option>大安區</option>
+                      <option>中山區</option>
+                      <option>信義區</option>
+                      <option>松山區</option>
+                      <option>萬華區</option>
+                      <option>文山區</option>
+                      <option>南港區</option>
+                      <option>內湖區</option>
+                      <option>士林區</option>
+                      <option>北投區</option>
+                      <option>大同區</option>
+                    </optgroup>
+                    <optgroup label="新北市">
+                      <option>板橋區</option>
+                      <option>新莊區</option>
+                      <option>中和區</option>
+                      <option>永和區</option>
+                      <option>三重區</option>
+                      <option>蘆洲區</option>
+                      <option>土城區</option>
+                      <option>新店區</option>
+                      <option>汐止區</option>
+                      <option>淡水區</option>
+                      <option>樹林區</option>
+                      <option>三峽區</option>
+                      <option>瑞芳區</option>
+                    </optgroup>
+                  </select>
+                </label>
+
+                <div>
+                  <span class="form-label-text">回報類型</span>
+                  <div class="report-type-grid" id="reportTypeGrid">
+                    <label class="report-type-option">
+                      <input type="radio" name="reportType" value="issue" checked />
+                      <span class="report-type-pill pill-issue">環境待改善</span>
+                    </label>
+                    <label class="report-type-option">
+                      <input type="radio" name="reportType" value="positive" />
+                      <span class="report-type-pill pill-positive">正向友善經驗</span>
+                    </label>
+                    <label class="report-type-option">
+                      <input type="radio" name="reportType" value="partner" />
+                      <span class="report-type-pill pill-partner">正式合作店家</span>
+                    </label>
+                    <label class="report-type-option">
+                      <input type="radio" name="reportType" value="resolved" />
+                      <span class="report-type-pill pill-resolved">已轉介／已改善</span>
+                    </label>
+                  </div>
+                </div>
+
+                <label>
+                  <span>具體觀察描述（選填）</span>
+                  <input
+                    type="text"
+                    id="reportNoteInput"
+                    placeholder="例如：轉角第二盞燈不亮，建議靠騎樓走"
+                    maxlength="80"
+                  />
+                </label>
+
+                <button type="submit" class="btn btn-primary btn-full">加入地圖回報</button>
+                <p class="form-feedback" id="reportFeedback" aria-live="polite"></p>
+              </form>
+            </aside>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 4: Social Marketing Goals & Metrics -->
+      <section class="section section-alt" id="metrics">
+        <div class="container">
+          <div class="section-header">
+            <span class="section-kicker">四、社會行銷目標與成效評估</span>
+            <h2>不只看配對數，更要看行為與城市是否改變</h2>
+          </div>
+
+          <div class="table-wrap">
+            <table class="metrics-table">
+              <thead>
+                <tr>
+                  <th>提案目標</th>
+                  <th>可以如何觀察成效</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>
+                    <strong>提升旁觀者對周遭的留意與回應</strong>
+                  </td>
+                  <td>
+                    在取得同意的情境演練中，分別記錄參與者是否察覺狀況、是否詢問需求，以及能否採取合適的協助。網站上的通知開啟數可反映參與意願，實際行為則需另外觀察。
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <strong>降低夜歸者的孤立感，支持夜間外出的信心</strong>
+                  </td>
+                  <td>
+                    在試用前後詢問獨行感受，區分收到真人回應與只讀到留言的經驗。後續再追蹤下一次走夜路時是否主動使用，以及對夜間出行的信心有無變化。
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <strong>讓求助者更容易取得具體協助</strong>
+                  </td>
+                  <td>
+                    分別記錄求助送出、有人回應、實際採取行動及求助者確認獲得協助的情形，也納入無人回應的案例，了解服務在哪些時段或地點有缺口。
+                  </td>
+                </tr>
+                <tr>
+                  <td>
+                    <strong>讓夜間環境問題有機會獲得改善</strong>
+                  </td>
+                  <td>
+                    追蹤有多少路段回報可具體定位問題、多少已轉介給負責單位，以及後續有多少得到回覆或完成改善。
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 5: Pilot Plan -->
+      <section class="section" id="pilot">
+        <div class="container">
+          <div class="section-header">
+            <span class="section-kicker">五、初期試辦方式</span>
+            <h2>從單一街區與知情情境演練開始驗證</h2>
+          </div>
+
+          <div class="pilot-grid">
+            <article class="prose-card">
+              <h3>雙軌驗證策略</h3>
+              <ul class="bullet-list">
+                <li>
+                  <strong>匿名陪伴：</strong>可先由身處不同地點的兩人跨區測試線上配對、問候節奏與祝福留言。
+                </li>
+                <li>
+                  <strong>附近互助與即時求助：</strong>集中在一個夜間仍有行人、周邊有車站或合作店家的街區試辦，搭配小型實體情境演練，實測通知送達、旁觀者理解度與現場人員接手流程。
+                </li>
+              </ul>
+              <p class="muted-note">試辦初期的求助流程宜先以參與者知情的模擬情境驗證。</p>
+            </article>
+
+            <article class="prose-card highlight-border">
+              <h3>最核心的驗證問題</h3>
+              <p>
+                相較於原先只做匿名同行的版本，加入附近求助後，最需要驗證的是：
+              </p>
+              <blockquote class="inline-quote">
+                一個原本只打算等車或走回家的人，是否願意短暫抬頭留意，並在他人需要時完成一件具體的小事。
+              </blockquote>
+              <p>
+                即使配對數很多、地圖上也累積了標記，仍要回到這個行為，才能判斷網站是否達成了以旁觀者為主要受眾的社會行銷目標。
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container footer-inner">
+        <div>
+          <strong>夜光同行 Lighthouse</strong>
+          <p>Light the way for one another · 用集體的腳步，點亮城市的夜行權。</p>
+        </div>
+        <a href="#top" class="btn btn-ghost">回到頂部 ↑</a>
+      </div>
+    </footer>
+
+    <script src="./app.js"></script>
+  </body>
 </html>
+         
