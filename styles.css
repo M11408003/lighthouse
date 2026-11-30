@@ -1,0 +1,50 @@
+root {
+  --bg-night: #080d17;
+  --bg-alt: #0d1424;
+  --bg-surface: #121c30;
+  --bg-card: rgba(19, 28, 46, 0.84);
+  --bg-phone: #0a101d;
+  --border-subtle: rgba(148, 163, 184, 0.16);
+  --border-amber: rgba(244, 184, 96, 0.35);
+
+  --amber: #f4b860;
+  --amber-bright: #ffd68a;
+  --amber-soft: rgba(244, 184, 96, 0.14);
+  --sage: #6ee7b7;
+  --sage-soft: rgba(110, 231, 183, 0.14);
+  --sky: #7dd3fc;
+  --sky-soft: rgba(125, 211, 252, 0.14);
+  --rose: #fb7185;
+  --rose-soft: rgba(251, 113, 133, 0.14);
+
+  --text-primary: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+
+  --font-sans: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, 'PingFang TC',
+    'Microsoft JhengHei', sans-serif;
+  --font-serif: 'Noto Serif TC', Georgia, serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 28px;
+  --shadow-glow: 0 20px 60px rgba(0, 0, 0, 0.45);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 84px;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg-night);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
