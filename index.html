@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>夜光同行 Lighthouse｜夜間陪伴與市民互助</title>
+  <meta name="description" content="在同一趟夜行中接受陪伴、留意周遭，並分享台北市與新北市的夜路經驗。">
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    body {
+      margin: 0;
+      background: #0c1721;
+      color: #f2f6f8;
+      font: 1rem/1.6 system-ui, sans-serif;
+    }
+
+    #top a { color: #a8f0d6; }
+
+    #top .header-inner,
+    #top main {
+      width: min(92%, 65rem);
+      margin-inline: auto;
+    }
+
+    #top .header-inner,
+    #top .site-nav {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: .75rem 1.5rem;
+    }
+
+    #top .header-inner { padding-block: 1rem; }
+    #top section { scroll-margin-top: 6rem; }
+    #top .lighthouse-panel {
+      margin-block: 1.5rem;
+      padding: clamp(1rem, 4vw, 2rem);
+      background: #14232f;
+      border: 1px solid #44606e;
+      border-radius: 1rem;
+    }
+
+    #top .lighthouse-panel form,
+    #top .lighthouse-panel label {
+      display: grid;
+      gap: .4rem;
+    }
+
+    #top .lighthouse-panel form {
+      gap: 1rem;
+      margin-block: 1rem;
+    }
+
+    #top .lighthouse-panel [hidden] { display: none; }
+
+    #top .lighthouse-panel .inline-check {
+      display: flex;
+      align-items: center;
+    }
+
+    #top .lighthouse-panel input:not([type="checkbox"]),
+    #top .lighthouse-panel select,
+    #top .lighthouse-panel textarea,
+    #top .lighthouse-panel button {
+      box-sizing: border-box;
+      max-width: 100%;
+      min-height: 2.75rem;
+      padding: .5rem .75rem;
+      border: 1px solid #728a97;
+      border-radius: .45rem;
+      font: inherit;
+    }
+
+    #top .lighthouse-panel input:not([type="checkbox"]),
+    #top .lighthouse-panel select,
+    #top .lighthouse-panel textarea {
+      width: 100%;
+    }
+
+    #top .lighthouse-panel button {
+      width: fit-content;
+      background: #a8f0d6;
+      color: #12262a;
+      cursor: pointer;
+    }
+
+    #top .lighthouse-panel button:disabled { opacity: .65; }
+
+    #night-map-canvas {
+      height: clamp(17rem, 55vw, 25rem);
+      margin-block: 1rem;
+      border-radius: .65rem;
+    }
+
+    #night-map-canvas a { color: #00578f; }
+    #night-reports li { margin-block: 1rem; overflow-wrap: anywhere; }
+    #night-reports p { white-space: pre-wrap; }
+  </style>
+</head>
+<body id="top">
+  <div class="ambient-glow" aria-hidden="true"></div>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#top" class="brand">
+        <span class="brand-beacon" aria-hidden="true"></span>
+        <span class="brand-text">
+          <strong>夜光同行</strong>
+          <small>Lighthouse</small>
+        </span>
+      </a>
+      <nav class="site-nav" id="siteNav" aria-label="提案章節導覽">
+        <a href="#story">夜間情境</a>
+        <a href="#audience">受眾與行為</a>
+        <a href="#feature-01">我的夜行</a>
+        <a href="#night-map">雙北夜行地圖</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section id="story">
+      <h1>用集體的腳步，點亮城市的夜行權</h1>
+      <p>下班、下課或搭完末班車後的那一段路，讓夜光同行陪你走。</p>
+    </section>
+
+    <section id="audience">
+      <h2>每個人都可以是夜行者</h2>
+      <p>同一趟路上，你可以接受陪伴，也可以選擇留意周遭，需要時再發出求助。</p>
+    </section>
+
+    <section class="lighthouse-panel" id="feature-01" aria-labelledby="walk-title">
+      <h2 id="walk-title">我的夜行</h2>
+      <p>此區為操作演練，陪伴與附近互助尚未連線。</p>
+
+      <button type="button" id="walk-toggle" aria-pressed="false">開始夜行</button>
+      <p id="walk-feedback" role="status">尚未開始夜行</p>
+
+      <label class="inline-check">
+        <input type="checkbox" id="walk-watch">
+        留意周遭
+      </label>
+      <p id="watch-feedback" role="status">附近互助已關閉</p>
+
+      <button type="button" id="help-open" aria-expanded="false"
+        aria-controls="help-form">我需要幫忙</button>
+      <form id="help-form" hidden>
+        <p>演練求助只會顯示在這個頁面。</p>
+        <label>
+          需要什麼協助？
+          <textarea name="message" rows="3" maxlength="300" required></textarea>
+        </label>
+        <button type="submit">送出演練求助</button>
+      </form>
+      <p id="help-feedback" role="status"></p>
+      <button type="button" id="help-withdraw" hidden>撤回演練求助</button>
+    </section>
+
+    <section class="lighthouse-panel" id="night-map" aria-labelledby="map-title">
+      <h2 id="map-title">把個人的夜路經驗留給城市</h2>
+      <p>分享台北市或新北市的夜路經驗。你可以點選地圖加上圖釘，也可以只輸入路段或地標。下方回報儲存在你的瀏覽器。</p>
+
+      <label>
+        顯示地區
+        <select id="report-city-filter">
+          <option value="">台北市與新北市</option>
+          <option>台北市</option>
+          <option>新北市</option>
+        </select>
+      </label>
+
+      <div id="night-map-canvas" role="region" aria-label="雙北夜行地圖"></div>
+      <p id="map-feedback" role="status"></p>
+
+      <form id="report-form">
+        <label>
+          城市
+          <select name="city" required>
+            <option value="">請選擇城市</option>
+            <option>台北市</option>
+            <option>新北市</option>
+          </select>
+        </label>
+
+        <label>
+          地點
+          <input name="place" placeholder="例如：中山站 4 號出口附近" maxlength="100" required>
+        </label>
+
+        <p id="report-point" role="status">可以只填地點文字，也可以在地圖加上圖釘。</p>
+        <button type="button" id="clear-report-point" hidden>清除圖釘</button>
+
+        <label>
+          回報類型
+          <select name="category" required>
+            <option value="">請選擇類型</option>
+            <option>環境待改善</option>
+            <option>正向經驗</option>
+            <option>正式合作店家</option>
+            <option>其他</option>
+          </select>
+        </label>
+
+        <label>
+          處理進度（選填）
+          <select name="progress">
+            <option value="">未填寫</option>
+            <option>待處理</option>
+            <option>已轉介</option>
+            <option>已改善</option>
+          </select>
+        </label>
+
+        <label>
+          回報內容
+          <textarea name="description" rows="4" maxlength="500" required></textarea>
+        </label>
+        <button type="submit">新增回報</button>
+      </form>
+
+      <p id="report-feedback" role="status"></p>
+      <h3>我的回報</h3>
+      <p id="report-empty"></p>
+      <ul id="night-reports"></ul>
+    </section>
+  </main>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    (() => {
+      const byId = id => document.getElementById(id)
+
+      const walkToggle = byId('walk-toggle')
+      const watchToggle = byId('walk-watch')
+      const helpOpen = byId('help-open')
+      const helpForm = byId('help-form')
+      const helpMessage = helpForm.elements.namedItem('message')
+      const helpFeedback = byId('help-feedback')
+      const helpWithdraw = byId('help-withdraw')
+      let walking = false
+      let helpActive = false
+
+      function updateWatch() {
+        watchToggle.disabled = helpActive
+        byId('watch-feedback').textContent = helpActive
+          ? '求助演練進行中，附近互助暫停'
+          : watchToggle.checked
+            ? '已開啟留意周遭（演練）'
+            : '附近互助已關閉'
+      }
+
+      function showHelpForm(show) {
+        helpForm.hidden = !show
+        helpOpen.setAttribute('aria-expanded', String(show))
+        if (show) helpMessage.focus()
+      }
+
+      walkToggle.addEventListener('click', () => {
+        walking = !walking
+        walkToggle.setAttribute('aria-pressed', String(walking))
+        walkToggle.textContent = walking ? '結束夜行' : '開始夜行'
+        byId('walk-feedback').textContent = walking
+          ? '夜行中 · 陪伴配對演練'
+          : '夜行已結束'
+      })
+
+      watchToggle.addEventListener('change', updateWatch)
+      helpOpen.addEventListener('click', () => showHelpForm(helpForm.hidden))
+      helpMessage.addEventListener('input', () => helpMessage.setCustomValidity(''))
+
+      helpForm.addEventListener('submit', event => {
+        event.preventDefault()
+        if (!helpMessage.value.trim()) {
+          helpMessage.setCustomValidity('請輸入需要的協助。')
+          helpMessage.reportValidity()
+          return
+        }
+
+        helpActive = true
+        helpForm.reset()
+        showHelpForm(false)
+        helpOpen.disabled = true
+        helpWithdraw.hidden = false
+        helpWithdraw.focus()
+        helpFeedback.textContent = '已登記演練求助。'
+        updateWatch()
+      })
+
+      helpWithdraw.addEventListener('click', () => {
+        helpActive = false
+        helpWithdraw.hidden = true
+        helpOpen.disabled = false
+        helpOpen.focus()
+        helpFeedback.textContent = '演練求助已撤回。'
+        updateWatch()
+      })
+
+      const storageKey = 'lighthouse-night-reports-v1'
+      const reportForm = byId('report-form')
+      const cityFilter = byId('report-city-filter')
+      const reportFeedback = byId('report-feedback')
+      const reportList = byId('night-reports')
+      const pointFeedback = byId('report-point')
+      const clearPointButton = byId('clear-report-point')
+      const placeField = reportForm.elements.namedItem('place')
+      const descriptionField = reportForm.elements.namedItem('description')
+
+      const views = {
+        '': [[24.65, 121.25], [25.32, 122.02]],
+        '台北市': [[24.95, 121.45], [25.22, 121.67]],
+        '新北市': [[24.65, 121.25], [25.32, 122.02]]
+      }
+
+      let reports = []
+      let storageReadable = true
+      let map
+      let reportMarkers
+      let draftMarker
+      let draftPoint = null
+
+      try {
+        const saved = JSON.parse(localStorage.getItem(storageKey) || '[]')
+        if (!Array.isArray(saved)) throw new Error('Invalid reports')
+        reports = saved
+      } catch {
+        storageReadable = false
+        reportFeedback.textContent = '無法讀取本機回報。請確認瀏覽器允許此頁使用儲存空間。'
+      }
+
+      function saveReports(nextReports) {
+        if (!storageReadable) {
+          reportFeedback.textContent = '無法存取本機回報，這次變更未儲存。'
+          return false
+        }
+
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(nextReports))
+          reports = nextReports
+          return true
+        } catch {
+          reportFeedback.textContent = '目前無法儲存變更，請確認瀏覽器的儲存設定後重試。'
+          return false
+        }
+      }
+
+      function clearPoint() {
+        if (draftMarker) draftMarker.remove()
+        draftMarker = null
+        draftPoint = null
+        clearPointButton.hidden = true
+        pointFeedback.textContent = '可以只填地點文字，也可以在地圖加上圖釘。'
+      }
+
+      clearPointButton.addEventListener('click', () => {
+        clearPoint()
+        placeField.focus()
+      })
+
+      if (window.L) {
+        map = L.map('night-map-canvas').fitBounds(views[''])
+        const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+          maxZoom: 19,
+          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+        }).addTo(map)
+
+        const mapFeedback = byId('map-feedback')
+        tiles.on('tileerror', () => {
+          mapFeedback.textContent = '部分底圖無法載入，你仍可用文字新增回報。'
+        })
+
+        reportMarkers = L.layerGroup().addTo(map)
+        map.on('click', ({ latlng }) => {
+          if (draftMarker) draftMarker.remove()
+          draftPoint = [latlng.lat, latlng.lng]
+          draftMarker = L.circleMarker(draftPoint, {
+            radius: 8,
+            color: '#f5af43',
+            weight: 3,
+            fillOpacity: .65,
+            interactive: false
+          }).addTo(map)
+          clearPointButton.hidden = false
+          pointFeedback.textContent = '已選擇圖釘。請確認表單中的城市與地點。'
+        })
+      } else {
+        byId('night-map-canvas').hidden = true
+        byId('map-feedback').textContent = '地圖暫時無法載入，你仍可用文字新增回報。'
+      }
+
+      function renderReports() {
+        const city = cityFilter.value
+        const visibleReports = reports.filter(report => !city || report.city === city)
+
+        reportList.replaceChildren()
+        reportMarkers?.clearLayers()
+        byId('report-empty').textContent = visibleReports.length
+          ? ''
+          : '這個範圍目前沒有回報。'
+
+        for (const report of visibleReports) {
+          const item = document.createElement('li')
+          const title = document.createElement('strong')
+          const details = document.createElement('p')
+          const description = document.createElement('p')
+          const remove = document.createElement('button')
+
+          title.textContent = `${report.city} · ${report.place}`
+          details.textContent = [report.category, report.progress].filter(Boolean).join(' · ')
+          description.textContent = report.description
+          remove.type = 'button'
+          remove.textContent = '刪除回報'
+          remove.setAttribute('aria-label', `刪除 ${report.place} 的回報`)
+
+          remove.addEventListener('click', () => {
+            if (!window.confirm(`要刪除「${report.place}」的回報嗎？`)) return
+            const remaining = reports.filter(entry => entry.id !== report.id)
+            if (!saveReports(remaining)) return
+            renderReports()
+            cityFilter.focus()
+            reportFeedback.textContent = '已刪除回報。'
+          })
+
+          item.append(title, details, description, remove)
+          reportList.append(item)
+
+          if (reportMarkers && report.point) {
+            const popup = document.createElement('div')
+            popup.textContent = `${report.place} · ${report.category}`
+            L.marker(report.point).bindPopup(popup).addTo(reportMarkers)
+          }
+        }
+      }
+
+      cityFilter.addEventListener('change', () => {
+        map?.fitBounds(views[cityFilter.value])
+        renderReports()
+      })
+
+      for (const field of [placeField, descriptionField]) {
+        field.addEventListener('input', () => field.setCustomValidity(''))
+      }
+
+      reportForm.addEventListener('submit', event => {
+        event.preventDefault()
+
+        for (const field of [placeField, descriptionField]) {
+          if (!field.value.trim()) {
+            field.setCustomValidity('請填寫內容。')
+            field.reportValidity()
+            return
+          }
+        }
+
+        const values = new FormData(reportForm)
+        const report = {
+          id: crypto.randomUUID(),
+          city: values.get('city'),
+          place: placeField.value.trim(),
+          category: values.get('category'),
+          progress: values.get('progress'),
+          description: descriptionField.value.trim(),
+          point: draftPoint
+        }
+
+        if (!saveReports([report, ...reports])) return
+
+        if (cityFilter.value && cityFilter.value !== report.city) {
+          cityFilter.value = report.city
+          map?.fitBounds(views[report.city])
+        }
+
+        clearPoint()
+        reportForm.reset()
+        renderReports()
+        reportFeedback.textContent = '已新增回報，儲存在此瀏覽器。'
+      })
+
+      updateWatch()
+      renderReports()
+    })()
+  </script>
+</body>
+</html>
+
