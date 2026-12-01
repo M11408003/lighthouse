@@ -507,7 +507,6 @@
       { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 },
     );
   };
-
   const buildCompanionBodyHtml = (inputPrefix) => {
     const c = serverState.companion || { status: 'idle' };
 
@@ -1152,3 +1151,618 @@
       (c.status === 'waiting' && c.myRole === 'online') ||
       (c.status === 'paired' && c.myRole === 'online');
 
+    let ambientTitle = '留意附近：未開啟';
+    let ambientSub = '等車或經過車站時，可順手開啟留意周遭';
+    let toggleBtn = `<button type="button" class="uni-toggle-btn" data-uni-action="toggleNearbyDrawer">${localDraft.uniNearbyDrawerOpen ? '收合' : '設定開啟'}</button>`;
+
+    if (isOnlineCompanion) {
+      ambientTitle = '留意附近：居家線上陪伴中已鎖定';
+      ambientSub = '你在線上陪伴遠端夜歸者，不參與現場附近互助';
+      toggleBtn = '<span class="sim-badge sim-badge-sky" style="margin:0;">居家模式</span>';
+    } else if (n.active) {
+      ambientTitle = `正在留意：${escapeHtml(n.zoneText)}`;
+      ambientSub = n.showZonePresence
+        ? '這一帶有市民開啟夜行互助 · 可收起手機留意周遭'
+        : '人數過少時不顯示個人狀態 · 30 分鐘後自動結束';
+      toggleBtn = '<button type="button" class="uni-toggle-btn on" data-n-action="leave">關閉留意</button>';
+    }
+
+    const gpsText = gps.loading
+      ? '取得定位中…'
+      : gps.enabled
+        ? `已開啟約略定位（${gps.lat}°N, ${gps.lng}°E）`
+        : gps.error
+          ? gps.error
+          : '定位未開啟（可自行決定）';
+
+    const nearbyDrawerHtml =
+      !isOnlineCompanion && !n.active && localDraft.uniNearbyDrawerOpen
+        ? `
+          <div class="uni-drawer">
+            <input
+              class="sim-input"
+              id="uniNearbyZoneInput"
+              data-nearby-zone-input
+              placeholder="輸入大致地點（如：古亭站周邊）"
+              value="${escapeHtml(localDraft.nearbyZoneText)}"
+              maxlength="40"
+            />
+            <div class="sim-gps-row" style="margin-top:0;">
+              <div class="sim-gps-status">${escapeHtml(gpsText)}</div>
+              <button type="button" class="sim-gps-btn ${gps.enabled ? 'active' : ''}" data-n-action="toggleGps">
+                ${gps.loading ? '定位中…' : gps.enabled ? '已開定位' : '開啟定位'}
+              </button>
+            </div>
+            <button type="button" class="sim-btn sim-btn-sage" data-n-action="join">開啟「我願意留意附近」</button>
+          </div>
+        `
+        : '';
+
+    const ambientBarHtml = `
+      <div class="uni-ambient-bar ${n.active ? 'on' : ''} ${isOnlineCompanion ? 'locked' : ''}">
+        <div class="uni-ambient-head">
+          <div>
+            <div class="uni-ambient-title">${ambientTitle}</div>
+            <div class="uni-ambient-sub">${ambientSub}</div>
+          </div>
+          ${toggleBtn}
+        </div>
+        ${nearbyDrawerHtml}
+      </div>
+    `;
+
+    const incomingAlertHtml = n.active ? buildIncomingRequestsHtml() : '';
+    const companionPart = buildCompanionBodyHtml('uni');
+
+    const sosActive = Boolean(h.myRequest);
+    const sosOpen = sosActive || localDraft.uniSosDrawerOpen;
+    let sosDockHtml = '';
+    if (sosOpen) {
+      const helpPart = buildHelpFormOrTrackerHtml('uniHelpLandmarkInput');
+      sosDockHtml = `
+        <div class="uni-sos-dock">
+          <div class="uni-sos-sheet">
+            <div class="uni-ambient-head">
+              <strong style="font-size:0.9rem;color:var(--rose);">${sosActive ? '即時求助進度追蹤' : '我需要協助（免先配對）'}</strong>
+              ${
+                sosActive
+                  ? ''
+                  : '<button type="button" class="uni-toggle-btn" data-uni-action="closeSos">收起</button>'
+              }
+            </div>
+            ${helpPart.body}
+            ${helpPart.actions}
+          </div>
+        </div>
+      `;
+    } else {
+      sosDockHtml = `
+        <div class="uni-sos-dock">
+          <button type="button" class="sim-btn sim-btn-rose" data-uni-action="openSos">
+            我需要協助（隨時展開求助）
+          </button>
+        </div>
+      `;
+    }
+
+    const errHtml = localDraft.errorUnified
+      ? `<div class="sim-message" style="background:var(--rose-soft);color:var(--rose);">${escapeHtml(localDraft.errorUnified)}</div>`
+      : '';
+
+    unifiedScreen.innerHTML = `
+      ${ambientBarHtml}
+      <div class="uni-stage">
+        ${incomingAlertHtml}
+        ${companionPart.body}
+        ${errHtml}
+        ${companionPart.actions}
+      </div>
+      ${sosDockHtml}
+    `;
+  };
+
+  unifiedScreen?.addEventListener('input', (e) => {
+    if (e.target.hasAttribute('data-farewell-input')) {
+      localDraft.farewellNote = e.target.value;
+    } else if (e.target.hasAttribute('data-blessing-input')) {
+      localDraft.blessingInput = e.target.value;
+    } else if (e.target.hasAttribute('data-nearby-zone-input')) {
+      localDraft.nearbyZoneText = e.target.value;
+      localDraft.errorUnified = '';
+    } else if (e.target.hasAttribute('data-help-landmark-input')) {
+      localDraft.helpLandmark = e.target.value;
+      localDraft.errorUnified = '';
+    }
+  });
+
+  unifiedScreen?.addEventListener('click', async (e) => {
+    const uniAct = e.target.closest('[data-uni-action]')?.dataset.uniAction;
+    if (uniAct === 'toggleNearbyDrawer') {
+      localDraft.uniNearbyDrawerOpen = !localDraft.uniNearbyDrawerOpen;
+      renderAll();
+      return;
+    }
+    if (uniAct === 'openSos') {
+      localDraft.uniSosDrawerOpen = true;
+      renderAll();
+      return;
+    }
+    if (uniAct === 'closeSos') {
+      localDraft.uniSosDrawerOpen = false;
+      renderAll();
+      return;
+    }
+
+    if (await handleCompanionClick(e, 'errorUnified')) return;
+    if (await handleNearbyClick(e, 'errorUnified')) return;
+    await handleHelpClick(e, 'errorUnified');
+  });
+
+  // ---------------------------------------------------------------------------
+  // 05｜城市夜行友善地圖
+  // ---------------------------------------------------------------------------
+  const mapCanvas = document.getElementById('cityMapCanvas');
+  const mapDetailCard = document.getElementById('mapDetailCard');
+  const mapFilters = document.getElementById('mapFilters');
+  const reportForm = document.getElementById('quickReportForm');
+  const reportFeedback = document.getElementById('reportFeedback');
+  const reportGpsBtn = document.getElementById('reportGpsBtn');
+  const reportGpsStatus = document.getElementById('reportGpsStatus');
+  const myReportsManager = document.getElementById('myReportsManager');
+  const myReportsList = document.getElementById('myReportsList');
+
+  const reportGpsState = {
+    enabled: false,
+    loading: false,
+    lat: null,
+    lng: null,
+  };
+
+  const DISTRICT_LATLNG = {
+    中正區: [25.0324, 121.5199],
+    大安區: [25.0267, 121.5435],
+    中山區: [25.0685, 121.5335],
+    信義區: [25.0306, 121.5701],
+    松山區: [25.0545, 121.5576],
+    萬華區: [25.0294, 121.4979],
+    文山區: [24.9896, 121.5704],
+    南港區: [25.0384, 121.6114],
+    內湖區: [25.0697, 121.5889],
+    士林區: [25.0928, 121.5246],
+    北投區: [25.1324, 121.5013],
+    大同區: [25.0635, 121.5131],
+    板橋區: [25.0114, 121.4591],
+    新莊區: [25.0359, 121.4504],
+    中和區: [24.9994, 121.4988],
+    永和區: [25.0085, 121.5153],
+    三重區: [25.0615, 121.4881],
+    蘆洲區: [25.0849, 121.4735],
+    土城區: [24.9722, 121.4433],
+    新店區: [24.9675, 121.5417],
+    汐止區: [25.0673, 121.6584],
+    淡水區: [25.1695, 121.4458],
+    樹林區: [24.9907, 121.4205],
+    三峽區: [24.9347, 121.3689],
+    瑞芳區: [25.1089, 121.8062],
+  };
+
+  const FALLBACK_MARKERS = [
+    {
+      id: 'm1',
+      title: '捷運古亭站 2 號出口北側轉角',
+      district: '中正區',
+      category: 'issue',
+      period: '近 7 日 · 3 筆環境觀察',
+      summary: '轉角第二盞路燈閃爍不亮，夜間視線較暗，建議靠騎樓側步行；已彙整待轉介路燈維護單位。',
+      lat: 25.0268,
+      lng: 121.5229,
+    },
+    {
+      id: 'm2',
+      title: '捷運中山站 4 號出口線形公園段',
+      district: '中山區',
+      category: 'positive',
+      period: '近 7 日 · 6 筆友善回饋',
+      summary: '晚間十一點前照明充足、行人穩定，周邊超商與站務人員視線可及，夜歸感受安心。',
+      lat: 25.0527,
+      lng: 121.5204,
+    },
+    {
+      id: 'm3',
+      title: '板橋府中商圈後站街口便利商店',
+      district: '板橋區',
+      category: 'partner',
+      period: '合作店家 · 24 小時營業',
+      summary: '提供夜間臨時停靠、協助聯繫站務或警政人員，店內張貼「夜光同行」友善識別貼紙。',
+      lat: 25.0085,
+      lng: 121.4594,
+    },
+    {
+      id: 'm4',
+      title: '捷運內湖站 1 號出口後方人行道',
+      district: '內湖區',
+      category: 'resolved',
+      period: '已轉介 · 台北市公園路燈工程管理處',
+      summary: '市民回報樹枝遮蔽路燈照明，經轉介修剪後亮度已恢復正常。',
+      lat: 25.0836,
+      lng: 121.5944,
+    },
+  ];
+
+  const myCreatedMarkerIds = new Set();
+  const deletedMarkerIds = new Set();
+
+  let selectedMarkerId = 'm1';
+  let activeFilter = 'all';
+  let leafletMap = null;
+  let leafletLayerGroup = null;
+  let lastRenderedSignature = '';
+
+  const colorForCategory = (cat) => {
+    const colors = {
+      issue: '#fb7185',
+      positive: '#6ee7b7',
+      partner: '#f4b860',
+      resolved: '#7dd3fc',
+    };
+    return colors[cat] || '#94a3b8';
+  };
+
+  const labelForCategory = (cat) => {
+    const labels = {
+      issue: '環境待改善',
+      positive: '正向友善經驗',
+      partner: '正式合作店家',
+      resolved: '已轉介／已改善',
+    };
+    return labels[cat] || cat;
+  };
+
+  const jitterCoord = (base, delta = 0.004) =>
+    Number((base + (Math.random() - 0.5) * delta).toFixed(5));
+
+  const resolvedCoordsCache = new Map();
+  const getMarkerLatLng = (m) => {
+    if (typeof m.lat === 'number' && typeof m.lng === 'number') {
+      return [m.lat, m.lng];
+    }
+    if (resolvedCoordsCache.has(m.id)) {
+      return resolvedCoordsCache.get(m.id);
+    }
+    let coords;
+    if (m.district && DISTRICT_LATLNG[m.district]) {
+      const [bLat, bLng] = DISTRICT_LATLNG[m.district];
+      coords = [jitterCoord(bLat, 0.006), jitterCoord(bLng, 0.006)];
+    } else {
+      coords = [jitterCoord(25.042, 0.03), jitterCoord(121.535, 0.04)];
+    }
+    resolvedCoordsCache.set(m.id, coords);
+    return coords;
+  };
+
+  const initLeafletMap = () => {
+    if (leafletMap || !mapCanvas || typeof window.L === 'undefined') return;
+    leafletMap = window.L.map(mapCanvas, {
+      center: [25.0418, 121.525],
+      zoom: 12,
+      zoomControl: true,
+    });
+
+    window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors',
+      maxZoom: 19,
+    }).addTo(leafletMap);
+
+    leafletLayerGroup = window.L.layerGroup().addTo(leafletMap);
+  };
+
+  const getActiveMarkers = () => {
+    const srv = serverState.mapMarkers;
+    const base = Array.isArray(srv) && srv.length > 0 ? srv : FALLBACK_MARKERS;
+    return base.filter((m) => !deletedMarkerIds.has(m.id));
+  };
+
+  const deleteMarkerById = (markerId) => {
+    if (!markerId) return;
+    if (!window.confirm('確定要刪除這筆地圖回報嗎？')) return;
+
+    deletedMarkerIds.add(markerId);
+    myCreatedMarkerIds.delete(markerId);
+    resolvedCoordsCache.delete(markerId);
+
+    const fallbackIdx = FALLBACK_MARKERS.findIndex((m) => m.id === markerId);
+    if (fallbackIdx !== -1) {
+      FALLBACK_MARKERS.splice(fallbackIdx, 1);
+    }
+
+    if (Array.isArray(serverState.mapMarkers)) {
+      serverState.mapMarkers = serverState.mapMarkers.filter(
+        (m) => m.id !== markerId,
+      );
+    }
+
+    const remaining = getActiveMarkers();
+    if (selectedMarkerId === markerId) {
+      selectedMarkerId = remaining[0]?.id || '';
+    }
+    lastRenderedSignature = '';
+    renderMap();
+
+    if (reportFeedback) {
+      reportFeedback.textContent = '已成功刪除該筆地圖回報。';
+    }
+  };
+
+  const renderMyReportsList = (markers) => {
+    if (!myReportsManager || !myReportsList) return;
+    const myItems = markers.filter(
+      (m) => myCreatedMarkerIds.has(m.id) || String(m.id).startsWith('local-'),
+    );
+
+    if (myItems.length === 0) {
+      myReportsManager.style.display = 'none';
+      myReportsList.innerHTML = '';
+      return;
+    }
+
+    myReportsManager.style.display = 'block';
+    myReportsList.innerHTML = myItems
+      .map((item) => {
+        const col = colorForCategory(item.category);
+        return `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;padding:0.48rem 0.65rem;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid var(--border-subtle);">
+            <div style="min-width:0;">
+              <div style="font-size:0.82rem;font-weight:600;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${col};margin-right:6px;"></span>${escapeHtml(item.title)}
+              </div>
+              <div style="font-size:0.74rem;color:var(--text-muted);">${escapeHtml(labelForCategory(item.category))}${item.district ? ` · ${escapeHtml(item.district)}` : ''}</div>
+            </div>
+            <button
+              type="button"
+              data-delete-marker="${escapeHtml(item.id)}"
+              style="flex:none;padding:0.28rem 0.65rem;border-radius:999px;border:1px solid rgba(251,113,133,0.45);background:var(--rose-soft);color:var(--rose);font-family:inherit;font-size:0.75rem;font-weight:600;cursor:pointer;"
+            >
+              刪除
+            </button>
+          </div>
+        `;
+      })
+      .join('');
+  };
+
+  const renderMap = () => {
+    if (!mapCanvas) return;
+    initLeafletMap();
+
+    const markers = getActiveMarkers();
+    renderMyReportsList(markers);
+
+    const visibleMarkers = markers.filter((m) =>
+      activeFilter === 'all' ? true : m.category === activeFilter,
+    );
+
+    const signature = JSON.stringify({
+      activeFilter,
+      selectedMarkerId,
+      ids: visibleMarkers.map((m) => `${m.id}:${m.category}:${m.title}`),
+    });
+
+    if (leafletMap && leafletLayerGroup && signature !== lastRenderedSignature) {
+      lastRenderedSignature = signature;
+      leafletLayerGroup.clearLayers();
+
+      visibleMarkers.forEach((m) => {
+        const col = colorForCategory(m.category);
+        const isSelected = m.id === selectedMarkerId;
+        const [lat, lng] = getMarkerLatLng(m);
+
+        const icon = window.L.divIcon({
+          className: 'lh-map-pin',
+          iconSize: [28, 28],
+          iconAnchor: [14, 14],
+          html: `
+            <div class="lh-pin-wrap ${isSelected ? 'selected' : ''}">
+              <span class="lh-pin-glow" style="background:${col};"></span>
+              <span class="lh-pin-core" style="background:${col};"></span>
+            </div>
+          `,
+        });
+
+        const markerObj = window.L.marker([lat, lng], { icon });
+        markerObj.bindTooltip(escapeHtml(m.title), {
+          direction: 'top',
+          offset: [0, -10],
+        });
+        markerObj.on('click', () => {
+          selectedMarkerId = m.id;
+          leafletMap.panTo([lat, lng]);
+          renderMap();
+        });
+        markerObj.addTo(leafletLayerGroup);
+      });
+    }
+
+    const selected =
+      markers.find((m) => m.id === selectedMarkerId) || visibleMarkers[0];
+
+    if (mapDetailCard && selected) {
+      const col = colorForCategory(selected.category);
+      const canDelete =
+        myCreatedMarkerIds.has(selected.id) ||
+        String(selected.id).startsWith('local-');
+
+      const deleteBtnHtml = canDelete
+        ? `
+          <div style="margin-top:0.85rem;padding-top:0.75rem;border-top:1px solid var(--border-subtle);display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
+            <span style="font-size:0.78rem;color:var(--text-muted);">回報內容有誤？</span>
+            <button
+              type="button"
+              data-delete-marker="${escapeHtml(selected.id)}"
+              style="padding:0.35rem 0.78rem;border-radius:999px;border:1px solid rgba(251,113,133,0.45);background:var(--rose-soft);color:var(--rose);font-family:inherit;font-size:0.8rem;font-weight:600;cursor:pointer;"
+            >
+              刪除此筆回報
+            </button>
+          </div>
+        `
+        : '';
+
+      mapDetailCard.innerHTML = `
+        <span class="tag" style="background:rgba(255,255,255,0.07);color:${col};">
+          ${escapeHtml(selected.statusLabel || labelForCategory(selected.category))}
+        </span>
+        <h3 style="margin-top:0.65rem;">${escapeHtml(selected.title)}</h3>
+        ${selected.district ? `<p class="muted-note" style="margin:0.1rem 0 0.4rem;">📍 ${escapeHtml(selected.district)}</p>` : ''}
+        <p class="muted-note">回報期間：${escapeHtml(selected.period || '剛剛回報')}</p>
+        <p>${escapeHtml(selected.summary || '市民已標記此路段觀察。')}</p>
+        <p class="muted-note" style="font-size:0.8rem;">公開地圖僅呈現環境觀察，個人即時求助地點與同行紀錄不會公開顯示。</p>
+        ${deleteBtnHtml}
+      `;
+    } else if (mapDetailCard && !selected) {
+      mapDetailCard.innerHTML = `<p style="color:var(--text-muted);font-size:0.9rem;">點擊地圖上的標記查看詳情</p>`;
+    }
+  };
+
+  mapDetailCard?.addEventListener('click', (e) => {
+    const delBtn = e.target.closest('[data-delete-marker]');
+    if (delBtn) deleteMarkerById(delBtn.dataset.deleteMarker);
+  });
+
+  myReportsList?.addEventListener('click', (e) => {
+    const delBtn = e.target.closest('[data-delete-marker]');
+    if (delBtn) deleteMarkerById(delBtn.dataset.deleteMarker);
+  });
+
+  reportGpsBtn?.addEventListener('click', () => {
+    if (reportGpsState.enabled) {
+      reportGpsState.enabled = false;
+      reportGpsState.lat = null;
+      reportGpsState.lng = null;
+      reportGpsBtn.classList.remove('active');
+      reportGpsBtn.textContent = '開啟定位';
+      if (reportGpsStatus) {
+        reportGpsStatus.textContent = '定位已關閉（可手動輸入路段）';
+      }
+      return;
+    }
+
+    if (!navigator.geolocation) {
+      if (reportGpsStatus) {
+        reportGpsStatus.textContent = '此瀏覽器不支援定位，請手動輸入地點。';
+      }
+      return;
+    }
+
+    reportGpsState.loading = true;
+    reportGpsBtn.textContent = '定位中…';
+    if (reportGpsStatus) {
+      reportGpsStatus.textContent = '正在取得目前所在位置…';
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(5));
+        const lng = Number(pos.coords.longitude.toFixed(5));
+        reportGpsState.loading = false;
+        reportGpsState.enabled = true;
+        reportGpsState.lat = lat;
+        reportGpsState.lng = lng;
+
+        reportGpsBtn.classList.add('active');
+        reportGpsBtn.textContent = '已開啟定位';
+        if (reportGpsStatus) {
+          reportGpsStatus.textContent = `已鎖定位置（${lat}°N, ${lng}°E）`;
+        }
+
+        const locInput = document.getElementById('reportLocationInput');
+        if (locInput && !locInput.value.trim()) {
+          locInput.value = `目前定位路段（${lat.toFixed(4)}, ${lng.toFixed(4)}）`;
+        }
+        if (leafletMap) {
+          leafletMap.setView([lat, lng], 15);
+        }
+      },
+      (err) => {
+        reportGpsState.loading = false;
+        reportGpsState.enabled = false;
+        reportGpsBtn.textContent = '開啟定位';
+        const msgMap = {
+          1: '未允許定位權限，請在瀏覽器允許位置存取或手動輸入。',
+          2: '目前無法取得裝置位置，請改用手動輸入。',
+          3: '定位逾時，請再試一次。',
+        };
+        if (reportGpsStatus) {
+          reportGpsStatus.textContent = msgMap[err.code] || '定位失敗，請手動輸入。';
+        }
+      },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 },
+    );
+  });
+
+  mapFilters?.addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-filter]');
+    if (!chip) return;
+    mapFilters
+      .querySelectorAll('.filter-chip')
+      .forEach((c) => c.classList.remove('active'));
+    chip.classList.add('active');
+    activeFilter = chip.dataset.filter;
+    renderMap();
+  });
+
+  reportForm?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const location = document.getElementById('reportLocationInput')?.value.trim();
+    if (!location) {
+      if (reportFeedback) reportFeedback.textContent = '請輸入路段或地點名稱。';
+      return;
+    }
+    const districtEl = document.getElementById('reportDistrictInput');
+    const district = districtEl?.value.trim() || '';
+    const category =
+      document.querySelector('input[name="reportType"]:checked')?.value || 'issue';
+    const note = document.getElementById('reportNoteInput')?.value.trim() || '';
+
+    const targetMarker = {
+      id: `local-${Date.now()}`,
+      title: location,
+      district,
+      category,
+      period: '剛剛回報',
+      summary: note || '市民已新增此路段夜行觀察。',
+      lat: reportGpsState.enabled ? reportGpsState.lat : undefined,
+      lng: reportGpsState.enabled ? reportGpsState.lng : undefined,
+    };
+
+    FALLBACK_MARKERS.unshift(targetMarker);
+    myCreatedMarkerIds.add(targetMarker.id);
+    selectedMarkerId = targetMarker.id;
+
+    const [lat, lng] = getMarkerLatLng(targetMarker);
+    if (leafletMap) {
+      leafletMap.setView([lat, lng], 15);
+    }
+    lastRenderedSignature = '';
+    renderMap();
+
+    if (reportFeedback) {
+      reportFeedback.textContent = `已將「${location}」加入地圖（${labelForCategory(category)}）。可在下方清單或上方詳情卡隨時刪除。`;
+    }
+    document.getElementById('reportLocationInput').value = '';
+    document.getElementById('reportNoteInput').value = '';
+    if (districtEl) districtEl.value = '';
+  });
+
+  // ---------------------------------------------------------------------------
+  // Render All & Initial Sync
+  // ---------------------------------------------------------------------------
+  const renderAll = () => {
+    withPreservedFocus(companionScreen, renderCompanion);
+    withPreservedFocus(nearbyScreen, renderNearby);
+    withPreservedFocus(helpScreen, renderHelp);
+    withPreservedFocus(unifiedScreen, renderUnified);
+    renderMap();
+  };
+
+  syncFromLocalStorage();
+  renderAll();
+})();
