@@ -445,7 +445,7 @@ body {
 }
 
 .story-comic-wrap {
-  max-width: 450px;        /* 限制電腦版最大寬度，可依喜好微調成 760px～880px */
+  max-width: 550px;        /* 限制電腦版最大寬度，可依喜好微調成 760px～880px */
   margin: 0 auto 1.6rem;   /* 左右 auto 讓圖片在電腦版水平置中 */
   border-radius: var(--radius-lg);
   overflow: hidden;
@@ -460,7 +460,7 @@ body {
   height: auto;
 }
 .audience-action-card {
-  max-width: 450px;
+  max-width: 550px;
   margin-inline: auto;
 }
 .story-grid {
