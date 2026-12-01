@@ -444,6 +444,27 @@ body {
   margin-bottom: 1.6rem;
 }
 
+.story-comic-wrap {
+  margin: 0 0 1.6rem;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-glow);
+}
+
+.story-comic-img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.story-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem;
+  margin-bottom: 1.6rem;
+}
+
 .story-card,
 .prose-card {
   background: var(--bg-card);
