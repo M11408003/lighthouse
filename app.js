@@ -1048,8 +1048,8 @@
     await handleHelpClick(e, 'errorUnified');
   });
 
-  // ---------------------------------------------------------------------------
-  // 05｜城市夜行友善地圖
+// ---------------------------------------------------------------------------
+  // 05｜城市夜行友善地圖（真實雙北 Leaflet 深色互動地圖）
   // ---------------------------------------------------------------------------
   const mapCanvas = document.getElementById('cityMapCanvas');
   const mapDetailCard = document.getElementById('mapDetailCard');
@@ -1057,8 +1057,84 @@
   const reportForm = document.getElementById('quickReportForm');
   const reportFeedback = document.getElementById('reportFeedback');
 
+  // 雙北 25 行政區真實經緯度中心點
+  const DISTRICT_LATLNG = {
+    中正區: [25.0324, 121.5199],
+    大安區: [25.0267, 121.5435],
+    中山區: [25.0685, 121.5335],
+    信義區: [25.0306, 121.5701],
+    松山區: [25.0545, 121.5576],
+    萬華區: [25.0294, 121.4979],
+    文山區: [24.9896, 121.5704],
+    南港區: [25.0384, 121.6114],
+    內湖區: [25.0697, 121.5889],
+    士林區: [25.0928, 121.5246],
+    北投區: [25.1324, 121.5013],
+    大同區: [25.0635, 121.5131],
+    板橋區: [25.0114, 121.4591],
+    新莊區: [25.0359, 121.4504],
+    中和區: [24.9994, 121.4988],
+    永和區: [25.0085, 121.5153],
+    三重區: [25.0615, 121.4881],
+    蘆洲區: [25.0849, 121.4735],
+    土城區: [24.9722, 121.4433],
+    新店區: [24.9675, 121.5417],
+    汐止區: [25.0673, 121.6584],
+    淡水區: [25.1695, 121.4458],
+    樹林區: [24.9907, 121.4205],
+    三峽區: [24.9347, 121.3689],
+    瑞芳區: [25.1089, 121.8062],
+  };
+
+  // 預設示範標記（確保在 GitHub Pages 純靜態部署或尚未連線後端時也能正常展示）
+  const FALLBACK_MARKERS = [
+    {
+      id: 'm1',
+      title: '捷運古亭站 2 號出口北側轉角',
+      district: '中正區',
+      category: 'issue',
+      period: '近 7 日 · 3 筆環境觀察',
+      summary: '轉角第二盞路燈閃爍不亮，夜間視線較暗，建議靠騎樓側步行；已彙整待轉介路燈維護單位。',
+      lat: 25.0268,
+      lng: 121.5229,
+    },
+    {
+      id: 'm2',
+      title: '捷運中山站 4 號出口線形公園段',
+      district: '中山區',
+      category: 'positive',
+      period: '近 7 日 · 6 筆友善回饋',
+      summary: '晚間十一點前照明充足、行人穩定，周邊超商與站務人員視線可及，夜歸感受安心。',
+      lat: 25.0527,
+      lng: 121.5204,
+    },
+    {
+      id: 'm3',
+      title: '板橋府中商圈後站街口便利商店',
+      district: '板橋區',
+      category: 'partner',
+      period: '合作店家 · 24 小時營業',
+      summary: '提供夜間臨時停靠、協助聯繫站務或警政人員，店內張貼「夜光同行」友善識別貼紙。',
+      lat: 25.0085,
+      lng: 121.4594,
+    },
+    {
+      id: 'm4',
+      title: '捷運內湖站 1 號出口後方人行道',
+      district: '內湖區',
+      category: 'resolved',
+      period: '已轉介 · 台北市公園路燈工程管理處',
+      summary: '市民回報樹枝遮蔽路燈照明，經轉介修剪後亮度已恢復正常。',
+      lat: 25.0836,
+      lng: 121.5944,
+    },
+  ];
+
   let selectedMarkerId = 'm1';
   let activeFilter = 'all';
+  let leafletMap = null;
+  let leafletLayerGroup = null;
+  let lastRenderedSignature = '';
 
   const colorForCategory = (cat) => {
     const colors = {
@@ -1080,173 +1156,116 @@
     return labels[cat] || cat;
   };
 
-  // ---------------------------------------------------------------------------
-  // Taipei / New Taipei SVG base map
-  // Simplified geographic outline + MRT lines + district labels
-  // viewBox: 0 0 760 480  (wider to show both cities)
-  // ---------------------------------------------------------------------------
-  const buildTaipeiMapSvg = (nodesSvg) => `
-    <svg class="map-svg" viewBox="0 0 760 480" role="img" aria-label="台北市與新北市城市夜行友善地圖">
-      <defs>
-        <filter id="glow"><feGaussianBlur stdDeviation="2" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-      </defs>
+  const jitterCoord = (base, delta = 0.004) =>
+    Number((base + (Math.random() - 0.5) * delta).toFixed(5));
 
-      <!-- Background -->
-      <rect width="760" height="480" fill="#070e1b"/>
-
-      <!-- New Taipei outer shape (simplified polygon) -->
-      <polygon
-        points="30,80 80,30 200,20 310,15 420,30 510,20 620,55 700,120 720,210 690,310 650,400 570,460 440,470 300,465 180,450 90,400 40,310 20,200"
-        fill="#0c1829" stroke="#1a2d4a" stroke-width="1.5"/>
-
-      <!-- Taipei City inner shape (simplified) -->
-      <polygon
-        points="230,110 310,80 400,90 460,120 490,185 480,260 440,310 380,330 300,320 240,290 210,230 215,160"
-        fill="#111f35" stroke="#243d5e" stroke-width="1.5"/>
-
-      <!-- City boundary label -->
-      <text x="140" y="250" fill="#1e3a5f" font-size="11" font-weight="700" letter-spacing="1">新 北 市</text>
-      <text x="590" y="260" fill="#1e3a5f" font-size="11" font-weight="700" letter-spacing="1">新 北 市</text>
-      <text x="315" y="210" fill="#243d5e" font-size="12" font-weight="700" letter-spacing="1">台 北 市</text>
-
-      <!-- Tamsui River (淡水河) -->
-      <path d="M 200,30 Q 240,80 230,130 Q 220,185 240,240 Q 255,290 240,360 Q 230,420 200,460"
-        fill="none" stroke="#0d2a4a" stroke-width="8" stroke-linecap="round"/>
-
-      <!-- Keelung River (基隆河) -->
-      <path d="M 480,80 Q 460,110 440,140 Q 420,165 440,195 Q 460,220 480,240 Q 510,260 540,250"
-        fill="none" stroke="#0d2a4a" stroke-width="6" stroke-linecap="round"/>
-
-      <!-- MRT Lines (simplified paths) -->
-      <!-- Red Line (淡水信義線) -->
-      <path d="M 290,45 L 310,80 L 330,130 L 345,185 L 350,240 L 355,300 L 360,370"
-        fill="none" stroke="#c0392b" stroke-width="3.5" stroke-opacity="0.75"/>
-      <!-- Green Line (松山新店線) -->
-      <path d="M 480,170 L 440,185 L 400,195 L 355,200 L 310,210 L 265,215 L 220,225 L 185,240"
-        fill="none" stroke="#27ae60" stroke-width="3.5" stroke-opacity="0.75"/>
-      <!-- Orange Line (中和新蘆線) -->
-      <path d="M 180,170 L 230,180 L 280,185 L 330,180 L 380,175 L 430,170 L 490,155 L 540,140"
-        fill="none" stroke="#e67e22" stroke-width="3.5" stroke-opacity="0.75"/>
-      <!-- Blue Line (板南線) -->
-      <path d="M 90,250 L 160,245 L 240,240 L 310,235 L 390,235 L 460,240 L 530,245 L 610,245"
-        fill="none" stroke="#2980b9" stroke-width="3.5" stroke-opacity="0.75"/>
-      <!-- Brown Line (文湖線) -->
-      <path d="M 430,135 L 450,155 L 465,180 L 475,205 L 480,235 L 490,265 L 510,285 L 540,295"
-        fill="none" stroke="#795548" stroke-width="3" stroke-opacity="0.65" stroke-dasharray="6 3"/>
-
-      <!-- District label dots + text -->
-      ${[
-        // Taipei districts
-        [310, 100, '士林'],
-        [400, 130, '內湖'],
-        [245, 140, '大同'],
-        [340, 155, '中山'],
-        [445, 165, '松山'],
-        [265, 185, '萬華'],
-        [335, 190, '中正'],
-        [405, 200, '大安'],
-        [265, 240, '文山'],
-        [355, 265, '信義'],
-        [430, 270, '南港'],
-        // New Taipei
-        [130, 115, '淡水'],
-        [135, 170, '蘆洲'],
-        [155, 215, '三重'],
-        [160, 265, '中和'],
-        [165, 310, '永和'],
-        [125, 355, '板橋'],
-        [210, 390, '土城'],
-        [300, 400, '新店'],
-        [420, 380, '新北－汐止'],
-        [545, 200, '汐止'],
-        [600, 130, '瑞芳'],
-        [215, 55, '新莊'],
-        [80, 195, '三峽'],
-      ].map(([x, y, label]) => `
-        <circle cx="${x}" cy="${y}" r="2.5" fill="#2a4060"/>
-        <text x="${x+6}" y="${y+4}" fill="#3d6080" font-size="9.5">${label}</text>
-      `).join('')}
-
-      <!-- MRT Line Legend -->
-      <g transform="translate(28, 390)">
-        <text fill="#4a6080" font-size="9" font-weight="600">捷運路線示意</text>
-        <line x1="0" y1="12" x2="22" y2="12" stroke="#c0392b" stroke-width="2.5" stroke-opacity="0.75"/>
-        <text x="25" y="16" fill="#4a6080" font-size="8">淡水信義</text>
-        <line x1="0" y1="24" x2="22" y2="24" stroke="#27ae60" stroke-width="2.5" stroke-opacity="0.75"/>
-        <text x="25" y="28" fill="#4a6080" font-size="8">松山新店</text>
-        <line x1="0" y1="36" x2="22" y2="36" stroke="#e67e22" stroke-width="2.5" stroke-opacity="0.75"/>
-        <text x="25" y="40" fill="#4a6080" font-size="8">中和新蘆</text>
-        <line x1="70" y1="12" x2="92" y2="12" stroke="#2980b9" stroke-width="2.5" stroke-opacity="0.75"/>
-        <text x="95" y="16" fill="#4a6080" font-size="8">板南線</text>
-        <line x1="70" y1="24" x2="92" y2="24" stroke="#795548" stroke-width="2.5" stroke-opacity="0.65" stroke-dasharray="4 2"/>
-        <text x="95" y="28" fill="#4a6080" font-size="8">文湖線</text>
-      </g>
-
-      <!-- User-submitted markers -->
-      ${nodesSvg}
-    </svg>
-  `;
-
-  // District → approximate SVG coords mapping for auto-placement
-  const DISTRICT_COORDS = {
-    '中正區': [335, 195], '大安區': [390, 210], '中山區': [355, 155], '信義區': [415, 260],
-    '松山區': [440, 170], '萬華區': [270, 190], '文山區': [340, 290], '南港區': [480, 260],
-    '內湖區': [470, 150], '士林區': [300, 100], '北投區': [250, 65], '大同區': [290, 160],
-    '板橋區': [160, 335], '新莊區': [190, 145], '中和區': [235, 285], '永和區': [245, 310],
-    '三重區': [215, 210], '蘆洲區': [185, 175], '土城區': [210, 365], '新店區': [310, 390],
-    '汐止區': [535, 220], '淡水區': [160, 95], '樹林區': [140, 390], '三峽區': [100, 395],
-    '瑞芳區': [610, 155],
+  const resolvedCoordsCache = new Map();
+  const getMarkerLatLng = (m) => {
+    if (typeof m.lat === 'number' && typeof m.lng === 'number') {
+      return [m.lat, m.lng];
+    }
+    if (resolvedCoordsCache.has(m.id)) {
+      return resolvedCoordsCache.get(m.id);
+    }
+    let coords;
+    if (m.district && DISTRICT_LATLNG[m.district]) {
+      const [bLat, bLng] = DISTRICT_LATLNG[m.district];
+      coords = [jitterCoord(bLat, 0.006), jitterCoord(bLng, 0.006)];
+    } else {
+      coords = [jitterCoord(25.042, 0.03), jitterCoord(121.535, 0.04)];
+    }
+    resolvedCoordsCache.set(m.id, coords);
+    return coords;
   };
 
-  const jitter = (base, range) => base + (Math.random() - 0.5) * range;
+  const initLeafletMap = () => {
+    if (leafletMap || !mapCanvas || typeof window.L === 'undefined') return;
+    leafletMap = window.L.map(mapCanvas, {
+      center: [25.0418, 121.525],
+      zoom: 12,
+      zoomControl: true,
+    });
 
-  const getMarkerCoords = (m) => {
-    if (m.x !== undefined && m.y !== undefined) return [m.x, m.y];
-    if (m.district && DISTRICT_COORDS[m.district]) {
-      const [bx, by] = DISTRICT_COORDS[m.district];
-      return [Math.round(jitter(bx, 28)), Math.round(jitter(by, 28))];
-    }
-    return [Math.round(jitter(355, 120)), Math.round(jitter(200, 100))];
+    window.L.tileLayer(
+      'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+      {
+        attribution: '&copy; OpenStreetMap &copy; CARTO',
+        subdomains: 'abcd',
+        maxZoom: 19,
+      },
+    ).addTo(leafletMap);
+
+    leafletLayerGroup = window.L.layerGroup().addTo(leafletMap);
+  };
+
+  const getActiveMarkers = () => {
+    const srv = serverState.mapMarkers;
+    return Array.isArray(srv) && srv.length > 0 ? srv : FALLBACK_MARKERS;
   };
 
   const renderMap = () => {
     if (!mapCanvas) return;
-    const markers = serverState.mapMarkers || [];
-    const visibleMarkers = markers.filter((m) => {
-      if (activeFilter === 'all') return true;
-      return m.category === activeFilter;
+    initLeafletMap();
+
+    const markers = getActiveMarkers();
+    const visibleMarkers = markers.filter((m) =>
+      activeFilter === 'all' ? true : m.category === activeFilter,
+    );
+
+    const signature = JSON.stringify({
+      activeFilter,
+      selectedMarkerId,
+      ids: visibleMarkers.map((m) => `${m.id}:${m.category}:${m.title}`),
     });
 
-    const nodesSvg = visibleMarkers.map((m) => {
-      const fill = colorForCategory(m.category);
-      const isSelected = m.id === selectedMarkerId;
-      const [mx, my] = getMarkerCoords(m);
-      const r = isSelected ? 11 : 7;
-      const rGlow = isSelected ? 22 : 14;
-      const shortTitle = m.title.length > 10 ? m.title.slice(0, 9) + '…' : m.title;
-      return `
-        <g class="map-node" data-marker-id="${escapeHtml(m.id)}" transform="translate(${mx}, ${my})">
-          <circle r="${rGlow}" fill="${fill}" fill-opacity="${isSelected ? 0.22 : 0.14}"/>
-          <circle r="${r}" fill="${fill}" stroke="#070e1b" stroke-width="2"/>
-          ${isSelected ? `<text y="-15" text-anchor="middle" fill="#f1f5f9" font-size="10" font-weight="600">${escapeHtml(shortTitle)}</text>` : ''}
-        </g>
-      `;
-    }).join('');
+    if (leafletMap && leafletLayerGroup && signature !== lastRenderedSignature) {
+      lastRenderedSignature = signature;
+      leafletLayerGroup.clearLayers();
 
-    mapCanvas.innerHTML = buildTaipeiMapSvg(nodesSvg);
+      visibleMarkers.forEach((m) => {
+        const col = colorForCategory(m.category);
+        const isSelected = m.id === selectedMarkerId;
+        const [lat, lng] = getMarkerLatLng(m);
 
-    const selected = markers.find((m) => m.id === selectedMarkerId) || visibleMarkers[0];
+        const icon = window.L.divIcon({
+          className: 'lh-map-pin',
+          iconSize: [28, 28],
+          iconAnchor: [14, 14],
+          html: `
+            <div class="lh-pin-wrap ${isSelected ? 'selected' : ''}">
+              <span class="lh-pin-glow" style="background:${col};"></span>
+              <span class="lh-pin-core" style="background:${col};"></span>
+            </div>
+          `,
+        });
+
+        const markerObj = window.L.marker([lat, lng], { icon });
+        markerObj.bindTooltip(escapeHtml(m.title), {
+          direction: 'top',
+          offset: [0, -10],
+        });
+        markerObj.on('click', () => {
+          selectedMarkerId = m.id;
+          leafletMap.panTo([lat, lng]);
+          renderMap();
+        });
+        markerObj.addTo(leafletLayerGroup);
+      });
+    }
+
+    const selected =
+      markers.find((m) => m.id === selectedMarkerId) || visibleMarkers[0];
+
     if (mapDetailCard && selected) {
       const col = colorForCategory(selected.category);
-      const [mx, my] = getMarkerCoords(selected);
       mapDetailCard.innerHTML = `
         <span class="tag" style="background:rgba(255,255,255,0.07);color:${col};">
           ${escapeHtml(selected.statusLabel || labelForCategory(selected.category))}
         </span>
         <h3 style="margin-top:0.65rem;">${escapeHtml(selected.title)}</h3>
         ${selected.district ? `<p class="muted-note" style="margin:0.1rem 0 0.4rem;">📍 ${escapeHtml(selected.district)}</p>` : ''}
-        <p class="muted-note">回報期間：${escapeHtml(selected.period)}</p>
-        <p>${escapeHtml(selected.summary)}</p>
+        <p class="muted-note">回報期間：${escapeHtml(selected.period || '剛剛回報')}</p>
+        <p>${escapeHtml(selected.summary || '市民已標記此路段觀察。')}</p>
         <p class="muted-note" style="font-size:0.8rem;">公開地圖僅呈現環境觀察，個人即時求助地點與同行紀錄不會公開顯示。</p>
       `;
     } else if (mapDetailCard && !selected) {
@@ -1254,17 +1273,12 @@
     }
   };
 
-  mapCanvas?.addEventListener('click', (e) => {
-    const node = e.target.closest('[data-marker-id]');
-    if (!node) return;
-    selectedMarkerId = node.dataset.markerId;
-    renderMap();
-  });
-
   mapFilters?.addEventListener('click', (e) => {
     const chip = e.target.closest('[data-filter]');
     if (!chip) return;
-    mapFilters.querySelectorAll('.filter-chip').forEach((c) => c.classList.remove('active'));
+    mapFilters
+      .querySelectorAll('.filter-chip')
+      .forEach((c) => c.classList.remove('active'));
     chip.classList.add('active');
     activeFilter = chip.dataset.filter;
     renderMap();
@@ -1279,7 +1293,8 @@
     }
     const districtEl = document.getElementById('reportDistrictInput');
     const district = districtEl?.value.trim() || '';
-    const category = document.querySelector('input[name="reportType"]:checked')?.value || 'issue';
+    const category =
+      document.querySelector('input[name="reportType"]:checked')?.value || 'issue';
     const note = document.getElementById('reportNoteInput')?.value.trim() || '';
 
     const res = await postApi('/api/map/report', {
@@ -1288,9 +1303,28 @@
       category,
       summary: note,
     });
-    if (res.marker) {
-      selectedMarkerId = res.marker.id;
+
+    let targetMarker = res.marker;
+    if (!targetMarker) {
+      targetMarker = {
+        id: `local-${Date.now()}`,
+        title: location,
+        district,
+        category,
+        period: '剛剛回報',
+        summary: note || '市民已新增此路段夜行觀察。',
+      };
+      FALLBACK_MARKERS.unshift(targetMarker);
     }
+
+    selectedMarkerId = targetMarker.id;
+    const [lat, lng] = getMarkerLatLng(targetMarker);
+    if (leafletMap) {
+      leafletMap.setView([lat, lng], 14);
+    }
+    lastRenderedSignature = '';
+    renderMap();
+
     if (reportFeedback) {
       reportFeedback.textContent = `已將「${location}」加入地圖（${labelForCategory(category)}）。未上傳個人行程。`;
     }
@@ -1298,8 +1332,6 @@
     document.getElementById('reportNoteInput').value = '';
     if (districtEl) districtEl.value = '';
   });
-
-  // ---------------------------------------------------------------------------
   // State Polling Sync (Tunnel-Safe & Instant on User Action)
   // ---------------------------------------------------------------------------
   const renderAll = () => {
