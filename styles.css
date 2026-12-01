@@ -459,10 +459,12 @@ body {
   width: 100%;
   height: auto;
 }
+
 .audience-action-card {
   max-width: 550px;
   margin-inline: auto;
 }
+
 .story-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1160,12 +1162,80 @@ body {
   color: var(--amber-bright);
 }
 
+/* Leaflet 真實地圖容器與深色主題微調 */
 .map-canvas {
   border-radius: 16px;
   background: #09101c;
   border: 1px solid var(--border-subtle);
   overflow: hidden;
-  padding: 0.75rem;
+  padding: 0;
+  height: 440px;
+  position: relative;
+  z-index: 1;
+}
+
+.leaflet-control-zoom a {
+  background-color: #121c30 !important;
+  color: #f1f5f9 !important;
+  border-color: rgba(148, 163, 184, 0.25) !important;
+}
+
+.leaflet-control-attribution {
+  background: rgba(8, 13, 23, 0.75) !important;
+  color: #94a3b8 !important;
+  font-size: 11px !important;
+}
+
+.leaflet-control-attribution a {
+  color: #f4b860 !important;
+}
+
+.lh-map-pin {
+  background: transparent;
+  border: none;
+}
+
+.lh-pin-wrap {
+  position: relative;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.lh-pin-glow {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  opacity: 0.25;
+  transition: transform 0.2s, opacity 0.2s;
+}
+
+.lh-pin-core {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid #070e1b;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+  transition: transform 0.2s;
+}
+
+.lh-pin-wrap.selected .lh-pin-glow {
+  opacity: 0.42;
+  transform: scale(1.35);
+}
+
+.lh-pin-wrap.selected .lh-pin-core {
+  transform: scale(1.35);
+  border-color: #ffffff;
+}
+
+.story-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem;
+  margin-bottom: 1.6rem;
 }
 
 .map-svg {
