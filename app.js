@@ -1190,11 +1190,10 @@
       zoomControl: true,
     });
 
-    window.L.tileLayer(
-      'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+window.L.tileLayer(
+      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
       {
-        attribution: '&copy; OpenStreetMap &copy; CARTO',
-        subdomains: 'abcd',
+        attribution: '&copy; OpenStreetMap contributors',
         maxZoom: 19,
       },
     ).addTo(leafletMap);
