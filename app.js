@@ -1049,7 +1049,7 @@
   });
 
 // ---------------------------------------------------------------------------
-  // 05｜城市夜行友善地圖（真實雙北 Leaflet 深色互動地圖）
+  // 05｜城市夜行友善地圖（真實雙北 Leaflet 深色互動地圖 + 支援刪除自己新增的回報）
   // ---------------------------------------------------------------------------
   const mapCanvas = document.getElementById('cityMapCanvas');
   const mapDetailCard = document.getElementById('mapDetailCard');
@@ -1086,7 +1086,7 @@
     瑞芳區: [25.1089, 121.8062],
   };
 
-  // 預設示範標記（確保在 GitHub Pages 純靜態部署或尚未連線後端時也能正常展示）
+  // 預設示範標記（系統展示用，不可刪除）
   const FALLBACK_MARKERS = [
     {
       id: 'm1',
@@ -1129,6 +1129,10 @@
       lng: 121.5944,
     },
   ];
+
+  // 記錄使用者本次新增的標記 ID，只有自己新增的標記才會顯示「刪除」按鈕
+  const myCreatedMarkerIds = new Set();
+  const deletedMarkerIds = new Set();
 
   let selectedMarkerId = 'm1';
   let activeFilter = 'all';
@@ -1200,7 +1204,8 @@
 
   const getActiveMarkers = () => {
     const srv = serverState.mapMarkers;
-    return Array.isArray(srv) && srv.length > 0 ? srv : FALLBACK_MARKERS;
+    const base = Array.isArray(srv) && srv.length > 0 ? srv : FALLBACK_MARKERS;
+    return base.filter((m) => !deletedMarkerIds.has(m.id));
   };
 
   const renderMap = () => {
@@ -1258,6 +1263,25 @@
 
     if (mapDetailCard && selected) {
       const col = colorForCategory(selected.category);
+      const canDelete =
+        myCreatedMarkerIds.has(selected.id) ||
+        String(selected.id).startsWith('local-');
+
+      const deleteBtnHtml = canDelete
+        ? `
+          <div style="margin-top:0.85rem;padding-top:0.75rem;border-top:1px solid var(--border-subtle);display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
+            <span style="font-size:0.78rem;color:var(--text-muted);">回報內容有誤？</span>
+            <button
+              type="button"
+              data-delete-marker="${escapeHtml(selected.id)}"
+              style="padding:0.35rem 0.78rem;border-radius:999px;border:1px solid rgba(251,113,133,0.45);background:var(--rose-soft);color:var(--rose);font-family:inherit;font-size:0.8rem;font-weight:600;cursor:pointer;"
+            >
+              刪除此筆回報
+            </button>
+          </div>
+        `
+        : '';
+
       mapDetailCard.innerHTML = `
         <span class="tag" style="background:rgba(255,255,255,0.07);color:${col};">
           ${escapeHtml(selected.statusLabel || labelForCategory(selected.category))}
@@ -1267,11 +1291,56 @@
         <p class="muted-note">回報期間：${escapeHtml(selected.period || '剛剛回報')}</p>
         <p>${escapeHtml(selected.summary || '市民已標記此路段觀察。')}</p>
         <p class="muted-note" style="font-size:0.8rem;">公開地圖僅呈現環境觀察，個人即時求助地點與同行紀錄不會公開顯示。</p>
+        ${deleteBtnHtml}
       `;
     } else if (mapDetailCard && !selected) {
       mapDetailCard.innerHTML = `<p style="color:var(--text-muted);font-size:0.9rem;">點擊地圖上的標記查看詳情</p>`;
     }
   };
+
+  // 監聽右側詳情卡片的「刪除此筆回報」按鈕
+  mapDetailCard?.addEventListener('click', async (e) => {
+    const delBtn = e.target.closest('[data-delete-marker]');
+    if (!delBtn) return;
+
+    const markerId = delBtn.dataset.deleteMarker;
+    if (!window.confirm('確定要刪除這筆剛新增的地圖回報嗎？')) return;
+
+    deletedMarkerIds.add(markerId);
+    myCreatedMarkerIds.delete(markerId);
+    resolvedCoordsCache.delete(markerId);
+
+    const fallbackIdx = FALLBACK_MARKERS.findIndex((m) => m.id === markerId);
+    if (fallbackIdx !== -1) {
+      FALLBACK_MARKERS.splice(fallbackIdx, 1);
+    }
+
+    if (Array.isArray(serverState.mapMarkers)) {
+      serverState.mapMarkers = serverState.mapMarkers.filter(
+        (m) => m.id !== markerId,
+      );
+    }
+
+    // 若有後端 API 則同步通知刪除（靜態模式則自動略過錯誤）
+    try {
+      await fetch('/api/map/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clientId: CLIENT_ID, markerId }),
+      });
+    } catch (_) {
+      // 靜態部署模式不需理會
+    }
+
+    const remaining = getActiveMarkers();
+    selectedMarkerId = remaining[0]?.id || '';
+    lastRenderedSignature = '';
+    renderMap();
+
+    if (reportFeedback) {
+      reportFeedback.textContent = '已刪除該筆地圖回報。';
+    }
+  });
 
   mapFilters?.addEventListener('click', (e) => {
     const chip = e.target.closest('[data-filter]');
@@ -1317,6 +1386,7 @@
       FALLBACK_MARKERS.unshift(targetMarker);
     }
 
+    myCreatedMarkerIds.add(targetMarker.id);
     selectedMarkerId = targetMarker.id;
     const [lat, lng] = getMarkerLatLng(targetMarker);
     if (leafletMap) {
@@ -1326,7 +1396,7 @@
     renderMap();
 
     if (reportFeedback) {
-      reportFeedback.textContent = `已將「${location}」加入地圖（${labelForCategory(category)}）。未上傳個人行程。`;
+      reportFeedback.textContent = `已將「${location}」加入地圖（${labelForCategory(category)}）。若輸入有誤，可於上方詳情卡點擊刪除。`;
     }
     document.getElementById('reportLocationInput').value = '';
     document.getElementById('reportNoteInput').value = '';
