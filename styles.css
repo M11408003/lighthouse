@@ -1525,6 +1525,11 @@ body {
     align-items: stretch;
   }
 
+  /* 將 OpenStreetMap 圖磚轉為深藍夜行風格 */
+.leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(195deg) brightness(92%) contrast(92%) saturate(75%);
+}
+
   .site-nav.open {
     display: flex;
   }
