@@ -527,9 +527,9 @@
                 <p style="color:var(--text-muted);font-size:0.9rem;">點擊地圖上的標記查看詳情</p>
               </div>
 
-              <form class="prose-card report-form" id="quickReportForm">
+<form class="prose-card report-form" id="quickReportForm">
                 <h4>回報今晚走過的路段</h4>
-                <p class="form-hint">只需輸入路段位置，無須上傳整段行程。</p>
+                <p class="form-hint">只需輸入路段位置或開啟定位，無須上傳整段行程。</p>
 
                 <label>
                   <span>路段或地點（自行輸入）</span>
@@ -542,10 +542,15 @@
                   />
                 </label>
 
+                <div class="sim-gps-row" style="margin-top:0;">
+                  <div class="sim-gps-status" id="reportGpsStatus">定位未開啟（可一鍵抓取目前位置）</div>
+                  <button type="button" class="sim-gps-btn" id="reportGpsBtn">開啟定位</button>
+                </div>
+
                 <label>
                   <span>行政區（選填）</span>
                   <select id="reportDistrictInput">
-                    <option value="">── 台北市 ──</option>
+                    <option value="">── 自動或選擇行政區 ──</option>
                     <optgroup label="台北市">
                       <option>中正區</option>
                       <option>大安區</option>
@@ -612,6 +617,11 @@
 
                 <button type="submit" class="btn btn-primary btn-full">加入地圖回報</button>
                 <p class="form-feedback" id="reportFeedback" aria-live="polite"></p>
+
+                <div id="myReportsManager" style="display:none;margin-top:0.5rem;padding-top:0.85rem;border-top:1px solid var(--border-subtle);">
+                  <span class="form-label-text" style="margin-bottom:0.5rem;">我新增的回報（可隨時刪除）</span>
+                  <div id="myReportsList" style="display:grid;gap:0.45rem;"></div>
+                </div>
               </form>
             </aside>
           </div>
@@ -722,6 +732,6 @@
       </div>
     </footer>
 
-   <script src="./app.js?v=4"></script>
+   <script src="./app.js?v=5"></script>
   </body>
 </html>
