@@ -1049,13 +1049,24 @@
   });
 
 // ---------------------------------------------------------------------------
-  // 05｜城市夜行友善地圖（真實雙北 Leaflet 深色互動地圖 + 支援刪除自己新增的回報）
+  // 05｜城市夜行友善地圖（真實雙北 OSM 深色地圖 + GPS 定位 + 雙重刪除回報功能）
   // ---------------------------------------------------------------------------
   const mapCanvas = document.getElementById('cityMapCanvas');
   const mapDetailCard = document.getElementById('mapDetailCard');
   const mapFilters = document.getElementById('mapFilters');
   const reportForm = document.getElementById('quickReportForm');
   const reportFeedback = document.getElementById('reportFeedback');
+  const reportGpsBtn = document.getElementById('reportGpsBtn');
+  const reportGpsStatus = document.getElementById('reportGpsStatus');
+  const myReportsManager = document.getElementById('myReportsManager');
+  const myReportsList = document.getElementById('myReportsList');
+
+  const reportGpsState = {
+    enabled: false,
+    loading: false,
+    lat: null,
+    lng: null,
+  };
 
   // 雙北 25 行政區真實經緯度中心點
   const DISTRICT_LATLNG = {
@@ -1086,7 +1097,7 @@
     瑞芳區: [25.1089, 121.8062],
   };
 
-  // 預設示範標記（系統展示用，不可刪除）
+  // 預設示範標記（系統展示用）
   const FALLBACK_MARKERS = [
     {
       id: 'm1',
@@ -1130,7 +1141,6 @@
     },
   ];
 
-  // 記錄使用者本次新增的標記 ID，只有自己新增的標記才會顯示「刪除」按鈕
   const myCreatedMarkerIds = new Set();
   const deletedMarkerIds = new Set();
 
@@ -1190,13 +1200,10 @@
       zoomControl: true,
     });
 
-window.L.tileLayer(
-      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-      {
-        attribution: '&copy; OpenStreetMap contributors',
-        maxZoom: 19,
-      },
-    ).addTo(leafletMap);
+    window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors',
+      maxZoom: 19,
+    }).addTo(leafletMap);
 
     leafletLayerGroup = window.L.layerGroup().addTo(leafletMap);
   };
@@ -1207,11 +1214,92 @@ window.L.tileLayer(
     return base.filter((m) => !deletedMarkerIds.has(m.id));
   };
 
+  // 共用刪除函式（詳情卡與下方管理清單皆可呼叫）
+  const deleteMarkerById = async (markerId) => {
+    if (!markerId) return;
+    if (!window.confirm('確定要刪除這筆地圖回報嗎？')) return;
+
+    deletedMarkerIds.add(markerId);
+    myCreatedMarkerIds.delete(markerId);
+    resolvedCoordsCache.delete(markerId);
+
+    const fallbackIdx = FALLBACK_MARKERS.findIndex((m) => m.id === markerId);
+    if (fallbackIdx !== -1) {
+      FALLBACK_MARKERS.splice(fallbackIdx, 1);
+    }
+
+    if (Array.isArray(serverState.mapMarkers)) {
+      serverState.mapMarkers = serverState.mapMarkers.filter(
+        (m) => m.id !== markerId,
+      );
+    }
+
+    try {
+      await fetch('/api/map/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ clientId: CLIENT_ID, markerId }),
+      });
+    } catch (_) {
+      // 靜態部署模式略過
+    }
+
+    const remaining = getActiveMarkers();
+    if (selectedMarkerId === markerId) {
+      selectedMarkerId = remaining[0]?.id || '';
+    }
+    lastRenderedSignature = '';
+    renderMap();
+
+    if (reportFeedback) {
+      reportFeedback.textContent = '已成功刪除該筆地圖回報。';
+    }
+  };
+
+  const renderMyReportsList = (markers) => {
+    if (!myReportsManager || !myReportsList) return;
+    const myItems = markers.filter(
+      (m) => myCreatedMarkerIds.has(m.id) || String(m.id).startsWith('local-'),
+    );
+
+    if (myItems.length === 0) {
+      myReportsManager.style.display = 'none';
+      myReportsList.innerHTML = '';
+      return;
+    }
+
+    myReportsManager.style.display = 'block';
+    myReportsList.innerHTML = myItems
+      .map((item) => {
+        const col = colorForCategory(item.category);
+        return `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;padding:0.48rem 0.65rem;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid var(--border-subtle);">
+            <div style="min-width:0;">
+              <div style="font-size:0.82rem;font-weight:600;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                <span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${col};margin-right:6px;"></span>${escapeHtml(item.title)}
+              </div>
+              <div style="font-size:0.74rem;color:var(--text-muted);">${escapeHtml(labelForCategory(item.category))}${item.district ? ` · ${escapeHtml(item.district)}` : ''}</div>
+            </div>
+            <button
+              type="button"
+              data-delete-marker="${escapeHtml(item.id)}"
+              style="flex:none;padding:0.28rem 0.65rem;border-radius:999px;border:1px solid rgba(251,113,133,0.45);background:var(--rose-soft);color:var(--rose);font-family:inherit;font-size:0.75rem;font-weight:600;cursor:pointer;"
+            >
+              刪除
+            </button>
+          </div>
+        `;
+      })
+      .join('');
+  };
+
   const renderMap = () => {
     if (!mapCanvas) return;
     initLeafletMap();
 
     const markers = getActiveMarkers();
+    renderMyReportsList(markers);
+
     const visibleMarkers = markers.filter((m) =>
       activeFilter === 'all' ? true : m.category === activeFilter,
     );
@@ -1297,48 +1385,82 @@ window.L.tileLayer(
     }
   };
 
-  // 監聽右側詳情卡片的「刪除此筆回報」按鈕
-  mapDetailCard?.addEventListener('click', async (e) => {
+  // 詳情卡或表單下方的刪除按鈕點擊事件
+  mapDetailCard?.addEventListener('click', (e) => {
     const delBtn = e.target.closest('[data-delete-marker]');
-    if (!delBtn) return;
+    if (delBtn) deleteMarkerById(delBtn.dataset.deleteMarker);
+  });
 
-    const markerId = delBtn.dataset.deleteMarker;
-    if (!window.confirm('確定要刪除這筆剛新增的地圖回報嗎？')) return;
+  myReportsList?.addEventListener('click', (e) => {
+    const delBtn = e.target.closest('[data-delete-marker]');
+    if (delBtn) deleteMarkerById(delBtn.dataset.deleteMarker);
+  });
 
-    deletedMarkerIds.add(markerId);
-    myCreatedMarkerIds.delete(markerId);
-    resolvedCoordsCache.delete(markerId);
-
-    const fallbackIdx = FALLBACK_MARKERS.findIndex((m) => m.id === markerId);
-    if (fallbackIdx !== -1) {
-      FALLBACK_MARKERS.splice(fallbackIdx, 1);
+  // 表單「開啟定位」按鈕點擊事件
+  reportGpsBtn?.addEventListener('click', () => {
+    if (reportGpsState.enabled) {
+      reportGpsState.enabled = false;
+      reportGpsState.lat = null;
+      reportGpsState.lng = null;
+      reportGpsBtn.classList.remove('active');
+      reportGpsBtn.textContent = '開啟定位';
+      if (reportGpsStatus) {
+        reportGpsStatus.textContent = '定位已關閉（可手動輸入路段）';
+      }
+      return;
     }
 
-    if (Array.isArray(serverState.mapMarkers)) {
-      serverState.mapMarkers = serverState.mapMarkers.filter(
-        (m) => m.id !== markerId,
-      );
+    if (!navigator.geolocation) {
+      if (reportGpsStatus) {
+        reportGpsStatus.textContent = '此瀏覽器不支援定位，請手動輸入地點。';
+      }
+      return;
     }
 
-    // 若有後端 API 則同步通知刪除（靜態模式則自動略過錯誤）
-    try {
-      await fetch('/api/map/delete', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ clientId: CLIENT_ID, markerId }),
-      });
-    } catch (_) {
-      // 靜態部署模式不需理會
+    reportGpsState.loading = true;
+    reportGpsBtn.textContent = '定位中…';
+    if (reportGpsStatus) {
+      reportGpsStatus.textContent = '正在取得目前所在位置…';
     }
 
-    const remaining = getActiveMarkers();
-    selectedMarkerId = remaining[0]?.id || '';
-    lastRenderedSignature = '';
-    renderMap();
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(5));
+        const lng = Number(pos.coords.longitude.toFixed(5));
+        reportGpsState.loading = false;
+        reportGpsState.enabled = true;
+        reportGpsState.lat = lat;
+        reportGpsState.lng = lng;
 
-    if (reportFeedback) {
-      reportFeedback.textContent = '已刪除該筆地圖回報。';
-    }
+        reportGpsBtn.classList.add('active');
+        reportGpsBtn.textContent = '已開啟定位';
+        if (reportGpsStatus) {
+          reportGpsStatus.textContent = `已鎖定位置（${lat}°N, ${lng}°E）`;
+        }
+
+        const locInput = document.getElementById('reportLocationInput');
+        if (locInput && !locInput.value.trim()) {
+          locInput.value = `目前定位路段（${lat.toFixed(4)}, ${lng.toFixed(4)}）`;
+        }
+        if (leafletMap) {
+          leafletMap.setView([lat, lng], 15);
+        }
+      },
+      (err) => {
+        reportGpsState.loading = false;
+        reportGpsState.enabled = false;
+        reportGpsBtn.textContent = '開啟定位';
+        const msgMap = {
+          1: '未允許定位權限，請在瀏覽器允許位置存取或手動輸入。',
+          2: '目前無法取得裝置位置，請改用手動輸入。',
+          3: '定位逾時，請再試一次。',
+        };
+        if (reportGpsStatus) {
+          reportGpsStatus.textContent = msgMap[err.code] || '定位失敗，請手動輸入。';
+        }
+      },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 },
+    );
   });
 
   mapFilters?.addEventListener('click', (e) => {
@@ -1365,12 +1487,18 @@ window.L.tileLayer(
       document.querySelector('input[name="reportType"]:checked')?.value || 'issue';
     const note = document.getElementById('reportNoteInput')?.value.trim() || '';
 
-    const res = await postApi('/api/map/report', {
+    const payload = {
       title: location,
       district,
       category,
       summary: note,
-    });
+    };
+    if (reportGpsState.enabled && reportGpsState.lat && reportGpsState.lng) {
+      payload.lat = reportGpsState.lat;
+      payload.lng = reportGpsState.lng;
+    }
+
+    const res = await postApi('/api/map/report', payload);
 
     let targetMarker = res.marker;
     if (!targetMarker) {
@@ -1381,6 +1509,8 @@ window.L.tileLayer(
         category,
         period: '剛剛回報',
         summary: note || '市民已新增此路段夜行觀察。',
+        lat: reportGpsState.enabled ? reportGpsState.lat : undefined,
+        lng: reportGpsState.enabled ? reportGpsState.lng : undefined,
       };
       FALLBACK_MARKERS.unshift(targetMarker);
     }
@@ -1389,13 +1519,13 @@ window.L.tileLayer(
     selectedMarkerId = targetMarker.id;
     const [lat, lng] = getMarkerLatLng(targetMarker);
     if (leafletMap) {
-      leafletMap.setView([lat, lng], 14);
+      leafletMap.setView([lat, lng], 15);
     }
     lastRenderedSignature = '';
     renderMap();
 
     if (reportFeedback) {
-      reportFeedback.textContent = `已將「${location}」加入地圖（${labelForCategory(category)}）。若輸入有誤，可於上方詳情卡點擊刪除。`;
+      reportFeedback.textContent = `已將「${location}」加入地圖（${labelForCategory(category)}）。可在下方清單或上方詳情卡隨時刪除。`;
     }
     document.getElementById('reportLocationInput').value = '';
     document.getElementById('reportNoteInput').value = '';
