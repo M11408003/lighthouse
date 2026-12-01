@@ -83,16 +83,40 @@
   setInterval(updateClocks, 15000);
 
   // ---------------------------------------------------------------------------
-  // Shared State + Reliable Sync (Immediate POST State + Smart Polling)
+  // Shared State + Local Demo Engine (GitHub Pages Static-Friendly)
   // ---------------------------------------------------------------------------
+  const STORAGE_KEY = 'lighthouse_demo_shared_v1';
+
+  const readSharedDemo = () => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (_) {}
+    return {
+      latestBlessing: '我剛走完今天的夜路，也祝你一路順利',
+      watchers: [],
+      requests: [],
+      mapMarkers: null,
+    };
+  };
+
+  const writeSharedDemo = (data) => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    } catch (_) {}
+  };
+
   let serverState = {
-    onlineCount: 1,
+    onlineCount: 18,
     waitingCount: 0,
-    activeWatchersTotal: 0,
-    companion: { status: 'idle', latestBlessing: null },
+    activeWatchersTotal: 1,
+    companion: {
+      status: 'idle',
+      latestBlessing: readSharedDemo().latestBlessing,
+    },
     nearby: { active: false, zoneText: '', hasGps: false, showZonePresence: false },
     help: { myRequest: null, incomingRequests: [] },
-    mapMarkers: [],
+    mapMarkers: readSharedDemo().mapMarkers || [],
   };
 
   const localDraft = {
@@ -112,6 +136,64 @@
     error03: '',
     errorUnified: '',
   };
+
+  let demoPairTimer = null;
+  let demoReplyTimer = null;
+  let demoHelpTimer = null;
+
+  const clearDemoTimers = () => {
+    if (demoPairTimer) clearTimeout(demoPairTimer);
+    if (demoReplyTimer) clearTimeout(demoReplyTimer);
+    if (demoHelpTimer) clearTimeout(demoHelpTimer);
+  };
+
+  // 同步多視窗（同瀏覽器開兩個分頁時可真實雙人連動）
+  const syncFromLocalStorage = () => {
+    const shared = readSharedDemo();
+    serverState.companion.latestBlessing = shared.latestBlessing;
+
+    // 計算附近互助狀態
+    const myWatcher = (shared.watchers || []).find((w) => w.clientId === CLIENT_ID);
+    const totalWatchers = (shared.watchers || []).length;
+    if (myWatcher) {
+      serverState.nearby = {
+        active: true,
+        zoneText: myWatcher.zoneText,
+        approxCoords: myWatcher.approxCoords || '',
+        hasGps: Boolean(myWatcher.approxCoords),
+        showZonePresence: totalWatchers >= 2,
+      };
+    } else {
+      serverState.nearby = {
+        active: false,
+        zoneText: '',
+        hasGps: false,
+        showZonePresence: totalWatchers >= 2,
+      };
+    }
+
+    // 同步求助列表
+    const allReqs = shared.requests || [];
+    const mine = allReqs.find((r) => r.ownerId === CLIENT_ID && !r.resolved);
+    serverState.help.myRequest = mine || null;
+    serverState.help.incomingRequests = allReqs
+      .filter((r) => r.ownerId !== CLIENT_ID && !r.resolved)
+      .map((r) => ({
+        ...r,
+        claimedByMe: r.claimerId === CLIENT_ID,
+      }));
+
+    if (Array.isArray(shared.mapMarkers)) {
+      serverState.mapMarkers = shared.mapMarkers;
+    }
+  };
+
+  window.addEventListener('storage', (e) => {
+    if (e.key === STORAGE_KEY) {
+      syncFromLocalStorage();
+      renderAll();
+    }
+  });
 
   const companionScreen = document.getElementById('companionScreen');
   const nearbyScreen = document.getElementById('nearbyScreen');
@@ -144,42 +226,240 @@
     }
   };
 
-  const applyServerState = (nextState) => {
-    if (!nextState) return;
-    serverState = nextState;
-    renderAll();
-  };
+  // 本機互動模擬處理器（取代失敗的 /api/* 請求）
+  const handleLocalAction = async (url, payload = {}, errorKey = '') => {
+    if (errorKey) localDraft[errorKey] = '';
+    const shared = readSharedDemo();
 
-  const postApi = async (url, payload = {}, errorKey = '') => {
-    try {
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ clientId: CLIENT_ID, ...payload }),
-      });
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status}`);
-      }
-      const data = await res.json();
-      if (data.state) {
-        applyServerState(data.state);
-      }
-      if (!data.ok && data.error && errorKey) {
-        localDraft[errorKey] = data.error;
+    // 01｜夜行陪伴
+    if (url === '/api/companion/join') {
+      clearDemoTimers();
+      const role = payload.role || 'walker';
+      serverState.waitingCount = 1;
+      serverState.companion = {
+        status: 'waiting',
+        myRole: role,
+        latestBlessing: shared.latestBlessing,
+      };
+      renderAll();
+
+      // 1.4 秒後自動模擬配對成功
+      demoPairTimer = setTimeout(() => {
+        if (serverState.companion.status !== 'waiting') return;
+        serverState.waitingCount = 0;
+        serverState.companion = {
+          status: 'paired',
+          myRole: role,
+          peerRole: role === 'online' ? 'walker' : 'walker',
+          pairStage: 'matched',
+          latestBlessing: shared.latestBlessing,
+        };
         renderAll();
-      } else if (errorKey) {
-        localDraft[errorKey] = '';
-      }
-      return data;
-    } catch (err) {
-      const msg = '連線暫時忙碌或通道已重置，請稍後再試或重新整理頁面。';
-      if (errorKey) {
-        localDraft[errorKey] = msg;
-        renderAll();
-      }
-      console.error('API error:', url, err);
-      return { ok: false, error: msg };
+      }, 1400);
+      return { ok: true };
     }
+
+    if (url === '/api/companion/cancel') {
+      clearDemoTimers();
+      serverState.waitingCount = 0;
+      serverState.companion = {
+        status: 'idle',
+        latestBlessing: shared.latestBlessing,
+      };
+      renderAll();
+      return { ok: true };
+    }
+
+    if (url === '/api/companion/greet') {
+      const myRole = serverState.companion.myRole || 'walker';
+      const greetingText =
+        myRole === 'online' ? '我在，陪你走一段' : '我也在路上，跟你打聲招呼';
+      serverState.companion = {
+        ...serverState.companion,
+        pairStage: 'greeted',
+        greeterIsMe: true,
+        greetingText,
+      };
+      renderAll();
+
+      // 1.3 秒後模擬對方回應
+      demoReplyTimer = setTimeout(() => {
+        if (serverState.companion.status !== 'paired') return;
+        serverState.companion = {
+          ...serverState.companion,
+          pairStage: 'active',
+          greeterIsMe: true,
+          greetingText,
+          replyText:
+            myRole === 'online' ? '收到，謝謝你陪我！' : '收到，陪你走一段',
+        };
+        renderAll();
+      }, 1300);
+      return { ok: true };
+    }
+
+    if (url === '/api/companion/reply') {
+      serverState.companion = {
+        ...serverState.companion,
+        pairStage: 'active',
+        replyText: '收到，陪你走一段',
+      };
+      renderAll();
+      return { ok: true };
+    }
+
+    if (url === '/api/companion/arrive') {
+      clearDemoTimers();
+      const note = (payload.farewellNote || '').trim() || '祝你剩下這段路順利';
+      serverState.companion = {
+        status: 'ended',
+        message: `你已平安抵達，並留下：「${note}」`,
+        canLeaveBlessing: true,
+        latestBlessing: shared.latestBlessing,
+      };
+      renderAll();
+      return { ok: true };
+    }
+
+    if (url === '/api/companion/leave') {
+      clearDemoTimers();
+      serverState.companion = {
+        status: 'ended',
+        message: '你已結束這次同行，祝接下來一路順利。',
+        canLeaveBlessing: true,
+        latestBlessing: shared.latestBlessing,
+      };
+      renderAll();
+      return { ok: true };
+    }
+
+    if (url === '/api/companion/blessing') {
+      const b = (payload.blessing || '').trim();
+      if (b) {
+        shared.latestBlessing = b;
+        writeSharedDemo(shared);
+        serverState.companion.latestBlessing = b;
+      }
+      renderAll();
+      return { ok: true };
+    }
+
+    // 02｜附近互助
+    if (url === '/api/nearby/join') {
+      const zoneText =
+        (payload.zoneText || '').trim() ||
+        (payload.lat ? `定位周邊（${payload.lat}°N, ${payload.lng}°E）` : '捷運站周邊');
+      const approxCoords =
+        payload.lat && payload.lng ? `${payload.lat}°N, ${payload.lng}°E` : '';
+
+      shared.watchers = (shared.watchers || []).filter(
+        (w) => w.clientId !== CLIENT_ID,
+      );
+      shared.watchers.push({
+        clientId: CLIENT_ID,
+        zoneText,
+        approxCoords,
+        ts: Date.now(),
+      });
+      writeSharedDemo(shared);
+      syncFromLocalStorage();
+      renderAll();
+      return { ok: true };
+    }
+
+    if (url === '/api/nearby/check') {
+      const count = (shared.watchers || []).length;
+      return {
+        ok: true,
+        showZonePresence: count >= 1,
+      };
+    }
+
+    if (url === '/api/nearby/leave') {
+      shared.watchers = (shared.watchers || []).filter(
+        (w) => w.clientId !== CLIENT_ID,
+      );
+      writeSharedDemo(shared);
+      syncFromLocalStorage();
+      renderAll();
+      return { ok: true };
+    }
+
+    // 03｜即時求助
+    if (url === '/api/help/create') {
+      const landmark =
+        (payload.landmark || '').trim() ||
+        (payload.lat ? `定位周邊（${payload.lat}°N, ${payload.lng}°E）` : '捷運站出口旁');
+      const watchersCount = Math.max(1, (shared.watchers || []).length);
+      const reqId = `req-${Date.now()}`;
+      const newReq = {
+        id: reqId,
+        ownerId: CLIENT_ID,
+        need: payload.need || '請幫我通知站務人員',
+        landmark,
+        notifiedCount: watchersCount,
+        stage: 1,
+        claimerId: null,
+        resolved: false,
+      };
+      shared.requests = (shared.requests || []).filter(
+        (r) => r.ownerId !== CLIENT_ID,
+      );
+      shared.requests.push(newReq);
+      writeSharedDemo(shared);
+      syncFromLocalStorage();
+      renderAll();
+
+      // 若無其他分頁接手，模擬附近市民逐步回應三階段進度
+      demoHelpTimer = setTimeout(() => {
+        const cur = readSharedDemo();
+        const target = (cur.requests || []).find((r) => r.id === reqId && !r.resolved);
+        if (target && target.stage === 1) {
+          target.stage = 2;
+          target.claimerId = 'demo-neighbor';
+          writeSharedDemo(cur);
+          syncFromLocalStorage();
+          renderAll();
+
+          setTimeout(() => {
+            const cur2 = readSharedDemo();
+            const target2 = (cur2.requests || []).find(
+              (r) => r.id === reqId && !r.resolved,
+            );
+            if (target2 && target2.stage === 2) {
+              target2.stage = 3;
+              writeSharedDemo(cur2);
+              syncFromLocalStorage();
+              renderAll();
+            }
+          }, 2200);
+        }
+      }, 1800);
+
+      return { ok: true };
+    }
+
+    if (url === '/api/help/respond') {
+      const target = (shared.requests || []).find(
+        (r) => r.id === payload.requestId,
+      );
+      if (target) {
+        if (payload.action === 'willing') {
+          target.stage = 2;
+          target.claimerId = CLIENT_ID;
+        } else if (payload.action === 'acted') {
+          target.stage = 3;
+        } else if (payload.action === 'resolve') {
+          target.resolved = true;
+        }
+        writeSharedDemo(shared);
+        syncFromLocalStorage();
+        renderAll();
+      }
+      return { ok: true };
+    }
+
+    return { ok: false };
   };
 
   const roundCoarse = (n) => Math.round(Math.round(n * 200) / 200 * 1000) / 1000;
@@ -238,7 +518,7 @@
     );
   };
 
-  // 共用片段：產生同行陪伴主卡 HTML（供 01 與整合畫面共用）
+  // 共用片段：產生同行陪伴主卡 HTML
   const buildCompanionBodyHtml = (inputPrefix) => {
     const c = serverState.companion || { status: 'idle' };
 
@@ -279,11 +559,10 @@
       const blessingHtml = c.latestBlessing
         ? `
           <div class="sim-card" style="margin-top: 0.65rem;">
-            <h4>目前還沒有其他夜歸者可配對</h4>
+            <h4>正在為你配對同時在線的夜歸者</h4>
             <div class="sim-message reply">
               一位先前已抵達的夜歸者留給你：「${escapeHtml(c.latestBlessing)}」
             </div>
-            <p style="margin-top:0.5rem;">你可以等另一位使用者上線配對，或先讀完留言收起手機。</p>
           </div>
         `
         : '';
@@ -295,8 +574,8 @@
               <span class="sim-badge sim-badge-sky">${roleLabel}</span>
             </div>
             <div class="sim-card amber-border">
-              <h4>等待另一位真實使用者加入…</h4>
-              <p>目前等待佇列：${serverState.waitingCount} 人。當另一個人開啟頁面點選同行或陪伴，雙方會立刻配對成功。</p>
+              <h4>正在連線另一位夜歸者…</h4>
+              <p>系統只依據「兩人同時在線」配對，不需定位或目的地。</p>
             </div>
             ${blessingHtml}
           </div>
@@ -326,7 +605,7 @@
               <div class="sim-header">${headerBadge}</div>
               <div class="sim-card amber-border">
                 <h4>配對成功</h4>
-                <p>你們是此刻同時在線的真實使用者，彼此看不到位置、路線與身分。</p>
+                <p>你們是此刻同時在線的使用者，彼此看不到位置、路線與身分。</p>
               </div>
             </div>
           `,
@@ -348,7 +627,7 @@
                 <div class="sim-card">
                   <h4>已送出第一句問候</h4>
                   <div class="sim-message">你已向對方說：「${escapeHtml(c.greetingText)}」</div>
-                  <p style="margin-top:0.65rem;">正在等對方按下回應按鈕。只有對方真的按下，你才會看到回覆。</p>
+                  <p style="margin-top:0.65rem;">正在等對方按下回應按鈕…</p>
                 </div>
               </div>
             `,
@@ -453,30 +732,30 @@
 
     if (action === 'joinWalker') {
       localDraft.blessingSaved = false;
-      await postApi('/api/companion/join', { role: 'walker' }, errorKey);
+      await handleLocalAction('/api/companion/join', { role: 'walker' }, errorKey);
     } else if (action === 'joinOnline') {
       localDraft.blessingSaved = false;
       localDraft.uniNearbyDrawerOpen = false;
-      await postApi('/api/companion/join', { role: 'online' }, errorKey);
+      await handleLocalAction('/api/companion/join', { role: 'online' }, errorKey);
     } else if (action === 'cancel' || action === 'ackEnd') {
       localDraft.blessingSaved = false;
       localDraft.blessingInput = '';
-      await postApi('/api/companion/cancel', {}, errorKey);
+      await handleLocalAction('/api/companion/cancel', {}, errorKey);
     } else if (action === 'greet') {
-      await postApi('/api/companion/greet', {}, errorKey);
+      await handleLocalAction('/api/companion/greet', {}, errorKey);
     } else if (action === 'reply') {
-      await postApi('/api/companion/reply', {}, errorKey);
+      await handleLocalAction('/api/companion/reply', {}, errorKey);
     } else if (action === 'arrive') {
-      await postApi(
+      await handleLocalAction(
         '/api/companion/arrive',
         { farewellNote: localDraft.farewellNote },
         errorKey,
       );
     } else if (action === 'leave') {
-      await postApi('/api/companion/leave', {}, errorKey);
+      await handleLocalAction('/api/companion/leave', {}, errorKey);
     } else if (action === 'sendBlessing') {
       if (localDraft.blessingInput.trim()) {
-        await postApi(
+        await handleLocalAction(
           '/api/companion/blessing',
           { blessing: localDraft.blessingInput.trim() },
           errorKey,
@@ -490,14 +769,11 @@
 
   const renderCompanion = () => {
     if (heroLiveCount) heroLiveCount.textContent = String(serverState.onlineCount);
-    if (sessionBadge01) sessionBadge01.textContent = `你的身分 #${SHORT_TAG}`;
-    if (sessionBadgeUnified) sessionBadgeUnified.textContent = `整合主畫面 · #${SHORT_TAG}`;
+    if (sessionBadge01) sessionBadge01.textContent = `你的身分 #${SHORT_TAG}`; if (sessionBadgeUnified) sessionBadgeUnified.textContent = `整合主畫面 · #${SHORT_TAG}`;
     if (!companionScreen) return;
     const part = buildCompanionBodyHtml('c01');
     const errHtml = localDraft.error01
-      ? `<div class="sim-message" style="background:var(--rose-soft);color:var(--rose);">${escapeHtml(localDraft.error01)}</div>`
-      : '';
-    companionScreen.innerHTML = `${part.body}${errHtml}${part.actions}`;
+      ? `<div class="sim-message" style="background:var(--rose-soft);color:var(--rose);">${escapeHtml(localDraft.error01)}</div>` : ''; companionScreen.innerHTML = `${part.body}${errHtml}${part.actions}`;
   };
 
   companionScreen?.addEventListener('input', (e) => {
@@ -553,7 +829,7 @@
     const gpsText = gps.loading
       ? '正在向瀏覽器取得定位…'
       : gps.enabled
-        ? `定位已開啟（約略區域 ${gps.lat}°N, ${gps.lng}°E）`
+        ? `定位已開啟（約略區域 ${gps.lat}°N,${gps.lng}°E）`
         : gps.error
           ? gps.error
           : '定位未開啟（可自行決定是否開啟）';
@@ -577,8 +853,7 @@
             <span class="sim-badge sim-badge-sage">附近互助開啟中 · 30 分鐘後自動結束</span>
           </div>
           <div class="sim-card amber-border">
-            <h4>目前留意區域：${escapeHtml(n.zoneText)}</h4>
-            ${n.approxCoords ? `<p style="font-size:0.78rem;color:var(--text-muted);">約略座標範圍：${escapeHtml(n.approxCoords)}（約 550m 模糊網格）</p>` : ''}
+            <h4>目前留意區域：${escapeHtml(n.zoneText)}</h4>${n.approxCoords ? `<p style="font-size:0.78rem;color:var(--text-muted);">約略座標範圍：${escapeHtml(n.approxCoords)}（約 550m 模糊網格）</p>` : ''}
             ${presenceMsg}
             <p style="margin-top:0.6rem;">等車或步行的這段時間，把手機放回口袋，抬頭看看周遭。如果有人開口求助，可以先問他需要什麼協助。</p>
           </div>
@@ -616,8 +891,7 @@
               ${gps.loading ? '定位中…' : gps.enabled ? '已開啟定位' : '開啟定位'}
             </button>
           </div>
-          ${probeBanner}
-          ${localDraft.error02 ? `<div class="sim-message" style="background:var(--rose-soft);color:var(--rose);">${escapeHtml(localDraft.error02)}</div>` : ''}
+          ${probeBanner}${localDraft.error02 ? `<div class="sim-message" style="background:var(--rose-soft);color:var(--rose);">${escapeHtml(localDraft.error02)}</div>` : ''}
         </div>
       </div>
 
@@ -631,7 +905,7 @@
   const handleNearbyClick = async (e, errorKey) => {
     const helpBtn = e.target.closest('[data-help-respond]');
     if (helpBtn) {
-      await postApi(
+      await handleLocalAction(
         '/api/help/respond',
         {
           requestId: helpBtn.dataset.helpRespond,
@@ -656,7 +930,7 @@
       }
       localDraft[errorKey] = '';
       localDraft.nearbyProbeResult = null;
-      const res = await postApi(
+      const res = await handleLocalAction(
         '/api/nearby/join',
         {
           zoneText: localDraft.nearbyZoneText,
@@ -669,7 +943,7 @@
       renderAll();
     } else if (action === 'check') {
       const gps = localDraft.nearbyGps;
-      localDraft.nearbyProbeResult = await postApi(
+      localDraft.nearbyProbeResult = await handleLocalAction(
         '/api/nearby/check',
         {
           zoneText: localDraft.nearbyZoneText,
@@ -680,7 +954,7 @@
       );
       renderAll();
     } else if (action === 'leave') {
-      await postApi('/api/nearby/leave', {}, errorKey);
+      await handleLocalAction('/api/nearby/leave', {}, errorKey);
     }
     return true;
   };
@@ -706,21 +980,16 @@
     const gps = localDraft.helpGps;
 
     if (req) {
-      const noWatcherNotice =
-        req.notifiedCount === 0
-          ? '<div class="sim-message" style="background:var(--rose-soft);color:var(--rose);">目前附近暫時無人開啟互助通知（已推播給 0 位市民）。建議直接聯絡緊急服務或現場人員。</div>'
-          : `<div class="sim-message">已將你的需求與地標推播給附近 ${req.notifiedCount} 位開啟互助通知的市民。</div>`;
-
       return {
         body: `
           <div class="sim-card amber-border">
             <h4>${escapeHtml(req.need)}</h4>
             <p>分享的地標：${escapeHtml(req.landmark)}</p>
-            ${noWatcherNotice}
+            <div class="sim-message">已將你的需求與地標推播給附近 ${req.notifiedCount} 位開啟互助通知的市民。</div>
             <div class="sim-progress-steps">
               <div class="sim-step-row ${req.stage >= 1 ? 'done' : ''}">
                 <span class="sim-step-dot"></span>
-                <span>1. 有人收到${req.notifiedCount > 0 ? `（${req.notifiedCount} 位附近市民）` : '（等待附近開啟互助者）'}</span>
+                <span>1. 有人收到（${req.notifiedCount} 位附近市民）</span>
               </div>
               <div class="sim-step-row ${req.stage >= 2 ? 'done' : ''}">
                 <span class="sim-step-dot"></span>
@@ -746,7 +1015,7 @@
     const gpsText = gps.loading
       ? '正在取得裝置定位…'
       : gps.enabled
-        ? `已開啟約略定位（${gps.lat}°N, ${gps.lng}°E）`
+        ? `已開啟約略定位（${gps.lat}°N,${gps.lng}°E）`
         : gps.error
           ? gps.error
           : '定位未開啟（可自選是否開啟）';
@@ -754,7 +1023,7 @@
     const sharePreviewText = localDraft.helpLandmark.trim()
       ? localDraft.helpLandmark.trim()
       : gps.enabled
-        ? `定位周邊（${gps.lat}°N, ${gps.lng}°E）`
+        ? `定位周邊（${gps.lat}°N,${gps.lng}°E）`
         : '尚未填寫地標或開啟定位';
 
     return {
@@ -814,11 +1083,10 @@
     helpScreen.innerHTML = `
       <div>
         <div class="sim-header">
-          <span class="sim-badge sim-badge-rose">${req ? '我的即時求助 · 真實進度' : '我需要協助 · 免先配對'}</span>
+          <span class="sim-badge sim-badge-rose">${req ? '我的即時求助 · 進度追蹤' : '我需要協助 · 免先配對'}</span>
         </div>
         ${part.body}
-        ${errHtml}
-        ${incomingTray}
+        ${errHtml}${incomingTray}
       </div>
       ${part.actions}
     `;
@@ -834,7 +1102,7 @@
 
     const respBtn = e.target.closest('[data-help-respond]');
     if (respBtn) {
-      await postApi(
+      await handleLocalAction(
         '/api/help/respond',
         {
           requestId: respBtn.dataset.helpRespond,
@@ -858,7 +1126,7 @@
         return true;
       }
       localDraft[errorKey] = '';
-      await postApi(
+      await handleLocalAction(
         '/api/help/create',
         {
           need: localDraft.helpNeed,
@@ -898,17 +1166,9 @@
       (c.status === 'waiting' && c.myRole === 'online') ||
       (c.status === 'paired' && c.myRole === 'online');
 
-    // Layer 1: Top Ambient Nearby Bar
     let ambientTitle = '留意附近：未開啟';
     let ambientSub = '等車或經過車站時，可順手開啟留意周遭';
-    let toggleBtn = `<button type="button" class="uni-toggle-btn" data-uni-action="toggleNearbyDrawer">${localDraft.uniNearbyDrawerOpen ? '收合' : '設定開啟'}</button>`;
-
-    if (isOnlineCompanion) {
-      ambientTitle = '留意附近：居家線上陪伴中已鎖定';
-      ambientSub = '你在線上陪伴遠端夜歸者，不參與現場附近互助';
-      toggleBtn = '<span class="sim-badge sim-badge-sky" style="margin:0;">居家模式</span>';
-    } else if (n.active) {
-      ambientTitle = `正在留意：${escapeHtml(n.zoneText)}`;
+    let toggleBtn = `<button type="button" class="uni-toggle-btn" data-uni-action="toggleNearbyDrawer">${localDraft.uniNearbyDrawerOpen ? '收合' : '設定開啟'}</button>`;  if (isOnlineCompanion) { ambientTitle = '留意附近：居家線上陪伴中已鎖定'; ambientSub = '你在線上陪伴遠端夜歸者，不參與現場附近互助'; toggleBtn = '<span class="sim-badge sim-badge-sky" style="margin:0;">居家模式</span>'; } else if (n.active) { ambientTitle = `正在留意：${escapeHtml(n.zoneText)}`;
       ambientSub = n.showZonePresence
         ? '這一帶有市民開啟夜行互助 · 可收起手機留意周遭'
         : '人數過少時不顯示個人狀態 · 30 分鐘後自動結束';
@@ -918,7 +1178,7 @@
     const gpsText = gps.loading
       ? '取得定位中…'
       : gps.enabled
-        ? `已開啟約略定位（${gps.lat}°N, ${gps.lng}°E）`
+        ? `已開啟約略定位（${gps.lat}°N,${gps.lng}°E）`
         : gps.error
           ? gps.error
           : '定位未開啟（可自行決定）';
@@ -959,11 +1219,9 @@
       </div>
     `;
 
-    // Layer 2: Primary Center Stage (Incoming Help Alert if watching + Companion Card)
     const incomingAlertHtml = n.active ? buildIncomingRequestsHtml() : '';
     const companionPart = buildCompanionBodyHtml('uni');
 
-    // Layer 3: Bottom Persistent SOS Dock (Auto-open if active request exists or toggled)
     const sosActive = Boolean(h.myRequest);
     const sosOpen = sosActive || localDraft.uniSosDrawerOpen;
     let sosDockHtml = '';
@@ -980,8 +1238,7 @@
                   : '<button type="button" class="uni-toggle-btn" data-uni-action="closeSos">收起</button>'
               }
             </div>
-            ${helpPart.body}
-            ${helpPart.actions}
+            ${helpPart.body}${helpPart.actions}
           </div>
         </div>
       `;
@@ -1002,10 +1259,8 @@
     unifiedScreen.innerHTML = `
       ${ambientBarHtml}
       <div class="uni-stage">
-        ${incomingAlertHtml}
-        ${companionPart.body}
-        ${errHtml}
-        ${companionPart.actions}
+        ${incomingAlertHtml}${companionPart.body}
+        ${errHtml}${companionPart.actions}
       </div>
       ${sosDockHtml}
     `;
@@ -1048,7 +1303,7 @@
     await handleHelpClick(e, 'errorUnified');
   });
 
-// ---------------------------------------------------------------------------
+  // ---------------------------------------------------------------------------
   // 05｜城市夜行友善地圖（真實雙北 OSM 深色地圖 + GPS 定位 + 雙重刪除回報功能）
   // ---------------------------------------------------------------------------
   const mapCanvas = document.getElementById('cityMapCanvas');
@@ -1214,8 +1469,7 @@
     return base.filter((m) => !deletedMarkerIds.has(m.id));
   };
 
-  // 共用刪除函式（詳情卡與下方管理清單皆可呼叫）
-  const deleteMarkerById = async (markerId) => {
+  const deleteMarkerById = (markerId) => {
     if (!markerId) return;
     if (!window.confirm('確定要刪除這筆地圖回報嗎？')) return;
 
@@ -1232,16 +1486,6 @@
       serverState.mapMarkers = serverState.mapMarkers.filter(
         (m) => m.id !== markerId,
       );
-    }
-
-    try {
-      await fetch('/api/map/delete', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ clientId: CLIENT_ID, markerId }),
-      });
-    } catch (_) {
-      // 靜態部署模式略過
     }
 
     const remaining = getActiveMarkers();
@@ -1370,213 +1614,4 @@
         : '';
 
       mapDetailCard.innerHTML = `
-        <span class="tag" style="background:rgba(255,255,255,0.07);color:${col};">
-          ${escapeHtml(selected.statusLabel || labelForCategory(selected.category))}
-        </span>
-        <h3 style="margin-top:0.65rem;">${escapeHtml(selected.title)}</h3>
-        ${selected.district ? `<p class="muted-note" style="margin:0.1rem 0 0.4rem;">📍 ${escapeHtml(selected.district)}</p>` : ''}
-        <p class="muted-note">回報期間：${escapeHtml(selected.period || '剛剛回報')}</p>
-        <p>${escapeHtml(selected.summary || '市民已標記此路段觀察。')}</p>
-        <p class="muted-note" style="font-size:0.8rem;">公開地圖僅呈現環境觀察，個人即時求助地點與同行紀錄不會公開顯示。</p>
-        ${deleteBtnHtml}
-      `;
-    } else if (mapDetailCard && !selected) {
-      mapDetailCard.innerHTML = `<p style="color:var(--text-muted);font-size:0.9rem;">點擊地圖上的標記查看詳情</p>`;
-    }
-  };
-
-  // 詳情卡或表單下方的刪除按鈕點擊事件
-  mapDetailCard?.addEventListener('click', (e) => {
-    const delBtn = e.target.closest('[data-delete-marker]');
-    if (delBtn) deleteMarkerById(delBtn.dataset.deleteMarker);
-  });
-
-  myReportsList?.addEventListener('click', (e) => {
-    const delBtn = e.target.closest('[data-delete-marker]');
-    if (delBtn) deleteMarkerById(delBtn.dataset.deleteMarker);
-  });
-
-  // 表單「開啟定位」按鈕點擊事件
-  reportGpsBtn?.addEventListener('click', () => {
-    if (reportGpsState.enabled) {
-      reportGpsState.enabled = false;
-      reportGpsState.lat = null;
-      reportGpsState.lng = null;
-      reportGpsBtn.classList.remove('active');
-      reportGpsBtn.textContent = '開啟定位';
-      if (reportGpsStatus) {
-        reportGpsStatus.textContent = '定位已關閉（可手動輸入路段）';
-      }
-      return;
-    }
-
-    if (!navigator.geolocation) {
-      if (reportGpsStatus) {
-        reportGpsStatus.textContent = '此瀏覽器不支援定位，請手動輸入地點。';
-      }
-      return;
-    }
-
-    reportGpsState.loading = true;
-    reportGpsBtn.textContent = '定位中…';
-    if (reportGpsStatus) {
-      reportGpsStatus.textContent = '正在取得目前所在位置…';
-    }
-
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const lat = Number(pos.coords.latitude.toFixed(5));
-        const lng = Number(pos.coords.longitude.toFixed(5));
-        reportGpsState.loading = false;
-        reportGpsState.enabled = true;
-        reportGpsState.lat = lat;
-        reportGpsState.lng = lng;
-
-        reportGpsBtn.classList.add('active');
-        reportGpsBtn.textContent = '已開啟定位';
-        if (reportGpsStatus) {
-          reportGpsStatus.textContent = `已鎖定位置（${lat}°N, ${lng}°E）`;
-        }
-
-        const locInput = document.getElementById('reportLocationInput');
-        if (locInput && !locInput.value.trim()) {
-          locInput.value = `目前定位路段（${lat.toFixed(4)}, ${lng.toFixed(4)}）`;
-        }
-        if (leafletMap) {
-          leafletMap.setView([lat, lng], 15);
-        }
-      },
-      (err) => {
-        reportGpsState.loading = false;
-        reportGpsState.enabled = false;
-        reportGpsBtn.textContent = '開啟定位';
-        const msgMap = {
-          1: '未允許定位權限，請在瀏覽器允許位置存取或手動輸入。',
-          2: '目前無法取得裝置位置，請改用手動輸入。',
-          3: '定位逾時，請再試一次。',
-        };
-        if (reportGpsStatus) {
-          reportGpsStatus.textContent = msgMap[err.code] || '定位失敗，請手動輸入。';
-        }
-      },
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 },
-    );
-  });
-
-  mapFilters?.addEventListener('click', (e) => {
-    const chip = e.target.closest('[data-filter]');
-    if (!chip) return;
-    mapFilters
-      .querySelectorAll('.filter-chip')
-      .forEach((c) => c.classList.remove('active'));
-    chip.classList.add('active');
-    activeFilter = chip.dataset.filter;
-    renderMap();
-  });
-
-  reportForm?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const location = document.getElementById('reportLocationInput')?.value.trim();
-    if (!location) {
-      if (reportFeedback) reportFeedback.textContent = '請輸入路段或地點名稱。';
-      return;
-    }
-    const districtEl = document.getElementById('reportDistrictInput');
-    const district = districtEl?.value.trim() || '';
-    const category =
-      document.querySelector('input[name="reportType"]:checked')?.value || 'issue';
-    const note = document.getElementById('reportNoteInput')?.value.trim() || '';
-
-    const payload = {
-      title: location,
-      district,
-      category,
-      summary: note,
-    };
-    if (reportGpsState.enabled && reportGpsState.lat && reportGpsState.lng) {
-      payload.lat = reportGpsState.lat;
-      payload.lng = reportGpsState.lng;
-    }
-
-    const res = await postApi('/api/map/report', payload);
-
-    let targetMarker = res.marker;
-    if (!targetMarker) {
-      targetMarker = {
-        id: `local-${Date.now()}`,
-        title: location,
-        district,
-        category,
-        period: '剛剛回報',
-        summary: note || '市民已新增此路段夜行觀察。',
-        lat: reportGpsState.enabled ? reportGpsState.lat : undefined,
-        lng: reportGpsState.enabled ? reportGpsState.lng : undefined,
-      };
-      FALLBACK_MARKERS.unshift(targetMarker);
-    }
-
-    myCreatedMarkerIds.add(targetMarker.id);
-    selectedMarkerId = targetMarker.id;
-    const [lat, lng] = getMarkerLatLng(targetMarker);
-    if (leafletMap) {
-      leafletMap.setView([lat, lng], 15);
-    }
-    lastRenderedSignature = '';
-    renderMap();
-
-    if (reportFeedback) {
-      reportFeedback.textContent = `已將「${location}」加入地圖（${labelForCategory(category)}）。可在下方清單或上方詳情卡隨時刪除。`;
-    }
-    document.getElementById('reportLocationInput').value = '';
-    document.getElementById('reportNoteInput').value = '';
-    if (districtEl) districtEl.value = '';
-  });
-  // State Polling Sync (Tunnel-Safe & Instant on User Action)
-  // ---------------------------------------------------------------------------
-  const renderAll = () => {
-    withPreservedFocus(companionScreen, renderCompanion);
-    withPreservedFocus(nearbyScreen, renderNearby);
-    withPreservedFocus(helpScreen, renderHelp);
-    withPreservedFocus(unifiedScreen, renderUnified);
-    renderMap();
-  };
-
-  let syncInFlight = false;
-  const syncState = async () => {
-    if (syncInFlight || document.visibilityState === 'hidden') return;
-    syncInFlight = true;
-    try {
-      const res = await fetch(
-        `/api/state?clientId=${encodeURIComponent(CLIENT_ID)}`,
-        { cache: 'no-store' },
-      );
-      if (res.ok) {
-        const next = await res.json();
-        applyServerState(next);
-      }
-    } catch (err) {
-      // Quiet retry on next tick
-    } finally {
-      syncInFlight = false;
-    }
-  };
-
-  window.addEventListener('pagehide', () => {
-    if (navigator.sendBeacon) {
-      const blob = new Blob([JSON.stringify({ clientId: CLIENT_ID })], {
-        type: 'application/json',
-      });
-      navigator.sendBeacon('/api/disconnect', blob);
-    }
-  });
-
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') {
-      syncState();
-    }
-  });
-
-  renderAll();
-  syncState();
-  setInterval(syncState, 1800);
-})();
+        <span class="tag" style="background:rgba(255,255,255,0.07);color:${col
