@@ -967,7 +967,7 @@ const openVideo110App = () => {
     const isIOS = /iPhone|iPad|iPod/i.test(ua);
 
     const androidStoreUrl =
-      'https://play.google.com/store/apps/details?id=tw.gov.npa.videocall110';
+      'https://play.google.com/store/apps/details?id=tw.gov.npa.videocall&hl=zh_TW';
     const iosStoreUrl =
       'https://apps.apple.com/tw/app/110%E8%A6%96%E8%A8%8A%E5%A0%B1%E6%A1%88/id1438297236';
 
@@ -985,7 +985,7 @@ const getVideo110Url = () => {
     const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
     return isIOS
       ? 'https://apps.apple.com/tw/app/110%E8%A6%96%E8%A8%8A%E5%A0%B1%E6%A1%88/id1172052836'
-      : 'https://play.google.com/store/apps/details?id=tw.gov.npa.videocall';
+      : 'https://play.google.com/store/apps/details?id=tw.gov.npa.videocall&hl=zh_TW';
   };
 
   const buildHelpFormOrTrackerHtml = (inputId) => {
