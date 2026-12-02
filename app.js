@@ -1134,6 +1134,8 @@ const openVideo110App = () => {
 
     if (action === 'toggleGps') {
       toggleGeolocation('helpGps');
+    } else if (action === 'video110') {
+      openVideo110App();
     } else if (action === 'send') {
       const gps = localDraft.helpGps;
       if (!localDraft.helpLandmark.trim() && !gps.enabled) {
