@@ -961,6 +961,26 @@
     handleNearbyClick(e, 'error02');
   });
 
+const openVideo110App = () => {
+    const ua = navigator.userAgent || '';
+    const isAndroid = /Android/i.test(ua);
+    const isIOS = /iPhone|iPad|iPod/i.test(ua);
+
+    const androidStoreUrl =
+      'https://play.google.com/store/apps/details?id=tw.gov.npa.videocall110';
+    const iosStoreUrl =
+      'https://apps.apple.com/tw/app/110%E8%A6%96%E8%A8%8A%E5%A0%B1%E6%A1%88/id1438297236';
+
+    if (isAndroid) {
+      // 嘗試直接喚起已安裝的 110 視訊報案 App，若未安裝則導向 Google Play
+      window.location.href = `intent://#Intent;package=tw.gov.npa.videocall110;scheme=videocall110;S.browser_fallback_url=${encodeURIComponent(androidStoreUrl)};end`;
+    } else if (isIOS) {
+      window.location.href = iosStoreUrl;
+    } else {
+      window.open(androidStoreUrl, '_blank', 'noopener,noreferrer');
+    }
+  };
+
   const buildHelpFormOrTrackerHtml = (inputId) => {
     const h = serverState.help || { myRequest: null };
     const req = h.myRequest;
@@ -991,7 +1011,7 @@
         `,
         actions: `
           <div class="sim-actions">
-            <button class="sim-btn sim-btn-rose" type="button" onclick="alert('如遇立即危險，請直接撥打 110 / 119 或向站務與超商店員求助')">緊急服務（110 / 119）</button>
+            <button class="sim-btn sim-btn-rose" type="button" data-h-action="video110">開啟 110 視訊報案 App</button>
             <button class="sim-btn sim-btn-secondary" data-help-respond="${req.id}" data-help-act="resolve">我已安全／結束這次求助</button>
           </div>
         `,
@@ -1024,6 +1044,14 @@
                   `<button type="button" class="sim-chip ${localDraft.helpNeed === item ? 'selected' : ''}" data-h-need="${escapeHtml(item)}">${escapeHtml(item)}</button>`,
               )
               .join('')}
+            <button
+              type="button"
+              class="sim-chip"
+              data-h-action="video110"
+              style="border-color:rgba(251,113,133,0.55);background:var(--rose-soft);color:var(--rose);font-weight:600;"
+            >
+              110 視訊報案 App ↗
+            </button>
           </div>
 
           <div class="sim-input-group">
