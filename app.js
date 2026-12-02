@@ -981,10 +981,18 @@ const openVideo110App = () => {
     }
   };
 
+const getVideo110Url = () => {
+    const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+    return isIOS
+      ? 'https://apps.apple.com/tw/app/110%E8%A6%96%E8%A8%8A%E5%A0%B1%E6%A1%88/id1172052836'
+      : 'https://play.google.com/store/apps/details?id=tw.gov.npa.videocall';
+  };
+
   const buildHelpFormOrTrackerHtml = (inputId) => {
     const h = serverState.help || { myRequest: null };
     const req = h.myRequest;
     const gps = localDraft.helpGps;
+    const video110Url = getVideo110Url();
 
     if (req) {
       return {
@@ -1011,7 +1019,15 @@ const openVideo110App = () => {
         `,
         actions: `
           <div class="sim-actions">
-            <button class="sim-btn sim-btn-rose" type="button" data-h-action="video110">開啟 110 視訊報案 App</button>
+            <a
+              href="${video110Url}"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="sim-btn sim-btn-rose"
+              style="display:block;text-align:center;text-decoration:none;"
+            >
+              開啟 110 視訊報案 App ↗
+            </a>
             <button class="sim-btn sim-btn-secondary" data-help-respond="${req.id}" data-help-act="resolve">我已安全／結束這次求助</button>
           </div>
         `,
@@ -1044,14 +1060,15 @@ const openVideo110App = () => {
                   `<button type="button" class="sim-chip ${localDraft.helpNeed === item ? 'selected' : ''}" data-h-need="${escapeHtml(item)}">${escapeHtml(item)}</button>`,
               )
               .join('')}
-            <button
-              type="button"
+            <a
+              href="${video110Url}"
+              target="_blank"
+              rel="noopener noreferrer"
               class="sim-chip"
-              data-h-action="video110"
-              style="border-color:rgba(251,113,133,0.55);background:var(--rose-soft);color:var(--rose);font-weight:600;"
+              style="display:inline-flex;align-items:center;text-decoration:none;border-color:rgba(251,113,133,0.55);background:var(--rose-soft);color:var(--rose);font-weight:600;"
             >
               110 視訊報案 App ↗
-            </button>
+            </a>
           </div>
 
           <div class="sim-input-group">
@@ -1085,7 +1102,6 @@ const openVideo110App = () => {
       `,
     };
   };
-
   const renderHelp = () => {
     if (!helpScreen) return;
     const req = serverState.help?.myRequest;
